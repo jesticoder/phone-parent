@@ -96,6 +96,11 @@ class FakeSuspendController(initiallySuspended: Set<String> = emptySet()) : Susp
 class FakeExpiryScheduler : ExpiryScheduler {
     val armed = mutableMapOf<String, Instant>()
     val cancelled = mutableListOf<String>()
+    var retryAt: Instant? = null
+
+    override fun armRetry(at: Instant) {
+        retryAt = at
+    }
 
     override fun arm(batchId: String, expiresAt: Instant) {
         armed[batchId] = expiresAt

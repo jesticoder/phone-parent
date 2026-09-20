@@ -72,9 +72,65 @@ class PolicyEngineTest {
         assertFalse("com.example.a" in suspendController.suspended)
 
         clock.now = clock.now.plus(Duration.ofMinutes(1).plusSeconds(1))
-        engine.onExpiry(batchId)
+        engine.reconcile()
 
         assertTrue("com.example.a" in suspendController.suspended)
+        assertEquals(GrantStatus.EXPIRED, grantStore.statusOf(batchId))
+    }
+
+    @Test
+    fun `an expiry is never consumed without re-suspending, even if the whitelist is unresolvable`() {
+        val resolver = FakeWhitelistResolver(setOf("com.example.dialer"))
+        val errors = mutableListOf<String>()
+        val engine = PolicyEngine(
+            packageEnumerator = FakePackageEnumerator(launchable),
+            whitelistResolver = resolver,
+            configuredWhitelistStore = configuredWhitelistStore,
+            grantStore = grantStore,
+            suspendController = suspendController,
+            expiryScheduler = expiryScheduler,
+            clock = clock::get,
+            onError = { message, _ -> errors += message }
+        )
+        val batchId = engine.grant(setOf("com.example.a"), Duration.ofMinutes(1), "testing")
+        assertFalse("com.example.a" in suspendController.suspended)
+
+        // The alarm fires, and the whitelist happens to be unresolvable on this pass.
+        clock.now = clock.now.plus(Duration.ofMinutes(1).plusSeconds(1))
+        resolver.throwOnResolve = true
+        engine.reconcile()
+
+        assertTrue(
+            "a consumed expiry must re-suspend its packages even when the pass can't complete",
+            "com.example.a" in suspendController.suspended
+        )
+        assertEquals(GrantStatus.EXPIRED, grantStore.statusOf(batchId))
+        assertEquals(1, errors.size)
+        assertEquals(
+            "an aborted pass must arm a bounded retry rather than wait for an unrelated trigger",
+            clock.now.plus(Duration.ofMinutes(5)),
+            expiryScheduler.retryAt
+        )
+
+        // The retry converges to the same state a successful pass would have reached.
+        resolver.throwOnResolve = false
+        engine.reconcile()
+
+        assertTrue("com.example.a" in suspendController.suspended)
+        assertTrue("com.example.b" in suspendController.suspended)
+        assertFalse("com.example.dialer" in suspendController.suspended)
+    }
+
+    @Test
+    fun `an expiry does not re-suspend a package another grant still covers`() {
+        val shortBatch = engine.grant(setOf("com.example.a"), Duration.ofMinutes(1), "short")
+        engine.grant(setOf("com.example.a"), Duration.ofHours(1), "long")
+
+        clock.now = clock.now.plus(Duration.ofMinutes(1).plusSeconds(1))
+        engine.reconcile()
+
+        assertEquals(GrantStatus.EXPIRED, grantStore.statusOf(shortBatch))
+        assertFalse("com.example.a" in suspendController.suspended)
     }
 
     @Test
@@ -188,6 +244,7 @@ class PolicyEngineTest {
 
         assertEquals(emptySet<String>(), suspendController.suspended)
         assertEquals(1, errors.size)
+        assertEquals(clock.now.plus(Duration.ofMinutes(5)), expiryScheduler.retryAt)
 
         resolver.throwOnResolve = false
         failing.reconcile()

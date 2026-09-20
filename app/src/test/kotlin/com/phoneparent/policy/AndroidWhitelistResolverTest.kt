@@ -1,6 +1,7 @@
 package com.phoneparent.policy
 
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.ApplicationInfo
@@ -9,8 +10,10 @@ import android.content.pm.ResolveInfo
 import android.net.Uri
 import android.provider.MediaStore
 import android.provider.Settings
+import android.provider.Telephony
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -18,10 +21,14 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
 
 /**
- * Exercises the real `PackageManager` lookups behind the intent-resolved whitelist categories
- * (camera, maps, Settings) against Robolectric's package manager.
+ * Exercises the real framework lookups behind the whitelist: the `PackageManager` queries for
+ * the intent-resolved categories (camera, maps, Settings) and the role lookups for dialer/SMS,
+ * against Robolectric's package manager.
  */
 @RunWith(RobolectricTestRunner::class)
 class AndroidWhitelistResolverTest {
@@ -86,6 +93,34 @@ class AndroidWhitelistResolverTest {
         assertTrue("com.android.maps" in resolver.resolve())
     }
 
+    @Test
+    fun `a dialer lookup that fails throws instead of reading as no dialer installed`() {
+        val failing = AndroidWhitelistResolver(TelecomUnavailableContext(context))
+
+        assertThrows(WhitelistUnresolvableException::class.java) { failing.resolve() }
+    }
+
+    @Test
+    @Config(shadows = [ThrowingSmsShadow::class])
+    fun `an SMS lookup that fails throws instead of reading as no SMS app installed`() {
+        assertThrows(WhitelistUnresolvableException::class.java) { resolver.resolve() }
+    }
+
+    @Test
+    fun `an absent dialer and SMS role resolve to nothing without throwing`() {
+        installHandler(cameraIntent, "com.android.camera", system = true)
+
+        assertEquals(setOf(context.packageName, "com.android.camera"), resolver.resolve())
+    }
+
+    /** Stands in for a device where the telecom service refuses the caller. */
+    private class TelecomUnavailableContext(base: Context) : ContextWrapper(base) {
+        override fun getSystemService(name: String): Any? {
+            if (name == Context.TELECOM_SERVICE) throw SecurityException("telecom unavailable")
+            return super.getSystemService(name)
+        }
+    }
+
     private fun installHandler(intent: Intent, packageName: String, system: Boolean) {
         val shadow = shadowOf(context.packageManager)
         shadow.installPackage(
@@ -117,5 +152,16 @@ class AndroidWhitelistResolverTest {
             null,
             android.content.ComponentName(packageName, "$packageName.HandlerActivity")
         )
+    }
+}
+
+/** Makes the static SMS role lookup fail the way a refused/unavailable system call would. */
+@Implements(Telephony.Sms::class)
+class ThrowingSmsShadow {
+    companion object {
+        @JvmStatic
+        @Implementation
+        fun getDefaultSmsPackage(context: Context): String =
+            throw SecurityException("getDefaultSmsPackage unavailable")
     }
 }

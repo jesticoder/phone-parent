@@ -9,7 +9,6 @@ import android.provider.MediaStore
 import android.provider.Settings
 import android.provider.Telephony
 import android.telecom.TelecomManager
-import android.util.Log
 
 /** Thrown when a whitelist category can't be resolved at all — distinct from a category that
  *  simply has no handler installed, which resolves to nothing. */
@@ -57,16 +56,14 @@ class AndroidWhitelistResolver(
 
     private fun resolveDialer(): String? = try {
         context.getSystemService(TelecomManager::class.java)?.defaultDialerPackage
-    } catch (e: SecurityException) {
-        Log.w(TAG, "defaultDialerPackage unavailable", e)
-        null
+    } catch (e: Exception) {
+        throw WhitelistUnresolvableException("defaultDialerPackage unavailable", e)
     }
 
     private fun resolveSms(): String? = try {
         Telephony.Sms.getDefaultSmsPackage(context)
-    } catch (e: SecurityException) {
-        Log.w(TAG, "getDefaultSmsPackage unavailable", e)
-        null
+    } catch (e: Exception) {
+        throw WhitelistUnresolvableException("getDefaultSmsPackage unavailable", e)
     }
 
     private fun resolveByIntent(intent: Intent): Set<String> = try {
@@ -83,9 +80,5 @@ class AndroidWhitelistResolver(
         flags and (ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0
     } catch (e: PackageManager.NameNotFoundException) {
         false
-    }
-
-    companion object {
-        private const val TAG = "WhitelistResolver"
     }
 }
