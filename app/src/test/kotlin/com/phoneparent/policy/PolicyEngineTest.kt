@@ -17,6 +17,7 @@ class PolicyEngineTest {
     private lateinit var grantStore: FakeGrantStore
     private lateinit var expiryScheduler: FakeExpiryScheduler
     private lateinit var configuredWhitelistStore: FakeConfiguredWhitelistStore
+    private lateinit var whitelistResolver: FakeWhitelistResolver
     private lateinit var engine: PolicyEngine
 
     @Before
@@ -25,9 +26,10 @@ class PolicyEngineTest {
         grantStore = FakeGrantStore()
         expiryScheduler = FakeExpiryScheduler()
         configuredWhitelistStore = FakeConfiguredWhitelistStore()
+        whitelistResolver = FakeWhitelistResolver(setOf("com.example.dialer"))
         engine = PolicyEngine(
             packageEnumerator = FakePackageEnumerator(launchable),
-            whitelistResolver = FakeWhitelistResolver(setOf("com.example.dialer")),
+            whitelistResolver = whitelistResolver,
             configuredWhitelistStore = configuredWhitelistStore,
             grantStore = grantStore,
             suspendController = suspendController,
@@ -119,6 +121,51 @@ class PolicyEngineTest {
         assertTrue("com.example.a" in suspendController.suspended)
         assertTrue("com.example.b" in suspendController.suspended)
         assertFalse("com.example.dialer" in suspendController.suspended)
+    }
+
+    @Test
+    fun `a revoked package is suspended even when whitelist resolution throws`() {
+        val batchId = engine.grant(setOf("com.example.a"), Duration.ofMinutes(30), "testing")
+        assertFalse("com.example.a" in suspendController.suspended)
+
+        whitelistResolver.throwOnResolve = true
+        engine.revoke(batchId)
+
+        assertTrue(
+            "a revoked package must not stay launchable while the retry is pending",
+            "com.example.a" in suspendController.suspended
+        )
+        assertEquals(clock.now.plus(Duration.ofMinutes(5)), expiryScheduler.retryAt)
+    }
+
+    @Test
+    fun `revoke does not re-suspend a package another grant still covers`() {
+        val batchId = engine.grant(setOf("com.example.a"), Duration.ofMinutes(30), "revoked")
+        engine.grant(setOf("com.example.a"), Duration.ofMinutes(30), "still live")
+
+        whitelistResolver.throwOnResolve = true
+        engine.revoke(batchId)
+
+        assertFalse("com.example.a" in suspendController.suspended)
+    }
+
+    @Test
+    fun `a configured whitelist read that throws after rows were consumed still suspends them`() {
+        val batchId = engine.grant(setOf("com.example.a"), Duration.ofMinutes(1), "testing")
+        assertFalse("com.example.a" in suspendController.suspended)
+
+        // The grant's alarm fires, and both the configured whitelist and the dynamic whitelist
+        // fail on the same pass — the expiry has already been consumed by then.
+        clock.now = clock.now.plus(Duration.ofMinutes(1).plusSeconds(1))
+        configuredWhitelistStore.throwOnGet = true
+        whitelistResolver.throwOnResolve = true
+        engine.reconcile()
+
+        assertTrue(
+            "a consumed expiry must still re-suspend when the configured whitelist is unreadable",
+            "com.example.a" in suspendController.suspended
+        )
+        assertEquals(GrantStatus.EXPIRED, grantStore.statusOf(batchId))
     }
 
     @Test

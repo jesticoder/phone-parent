@@ -37,18 +37,22 @@ class PolicyEngine(
      * the dynamic whitelist only (no grants honored) rather than leaving the previous, possibly
      * wrong, suspend state in place.
      *
-     * The two halves fail independently. Expiring grants and re-suspending their packages needs
-     * no whitelist at all — the packages are known exactly from the expired rows — so it always
-     * runs to completion first: a consumed alarm must never leave a package unsuspended.
+     * The two halves fail independently. Re-suspending the packages whose access just ended —
+     * a grant that expired, or one [revoke] just ended early — needs no whitelist at all, since
+     * those packages are known exactly from the rows involved, so it always runs to completion
+     * first: access must never outlive its window while the product reports otherwise.
      * Deciding what stays *allowed* does need the whitelist, and acting on a partial
      * never-blocked set could suspend Settings and lock the owner out, so an unresolvable
      * whitelist skips that half, leaves the rest of the applied policy alone, and arms a bounded
      * retry so the full pass isn't deferred until some unrelated trigger.
      */
-    fun reconcile() {
+    fun reconcile() = reconcile(emptySet())
+
+    private fun reconcile(justRevoked: Set<String>) {
         val now = clock()
         val state = consumeExpiries(now)
-        suspendController.suspend(state.expiredPackages)
+        val stillGranted = state.activeGrants.map { it.packageName }.toSet()
+        suspendController.suspend(state.expiredPackages + (justRevoked - stillGranted))
 
         val dynamicWhitelist = try {
             whitelistResolver.resolve()
@@ -62,7 +66,7 @@ class PolicyEngine(
             launchablePackages = packageEnumerator.launchablePackages(),
             dynamicWhitelist = dynamicWhitelist,
             configuredWhitelist = state.configuredWhitelist,
-            activeGrantPackages = state.activeGrants.map { it.packageName }.toSet()
+            activeGrantPackages = stillGranted
         )
 
         suspendController.suspend(decision.suspended)
@@ -79,23 +83,32 @@ class PolicyEngine(
         val expiredPackages: Set<String>
     )
 
-    private fun consumeExpiries(now: Instant): GrantState = try {
-        val grants = grantStore.activeGrants()
+    private fun consumeExpiries(now: Instant): GrantState {
+        val grants = try {
+            grantStore.activeGrants()
+        } catch (e: PolicyStoreCorruptException) {
+            onError("Policy store unreadable, failing shut to static whitelist only", e)
+            return GrantState(emptySet(), emptyList(), emptySet())
+        }
+
         val stillActive = grants.filter { it.isActiveAt(now) }
         val justExpired = grants.filter { it.status == GrantStatus.ACTIVE && !it.isActiveAt(now) }
+        val expiredPackages =
+            justExpired.map { it.packageName }.toSet() - stillActive.map { it.packageName }.toSet()
+
         justExpired.map { it.batchId }.distinct().forEach { batchId ->
             grantStore.markExpired(batchId, now)
             expiryScheduler.cancel(batchId)
         }
-        val stillGranted = stillActive.map { it.packageName }.toSet()
-        GrantState(
-            configuredWhitelist = configuredWhitelistStore.get(),
-            activeGrants = stillActive,
-            expiredPackages = justExpired.map { it.packageName }.toSet() - stillGranted
-        )
-    } catch (e: PolicyStoreCorruptException) {
-        onError("Policy store unreadable, failing shut to static whitelist only", e)
-        GrantState(emptySet(), emptyList(), emptySet())
+
+        val configuredWhitelist = try {
+            configuredWhitelistStore.get()
+        } catch (e: PolicyStoreCorruptException) {
+            onError("Configured whitelist unreadable, failing shut to dynamic whitelist only", e)
+            return GrantState(emptySet(), emptyList(), expiredPackages)
+        }
+
+        return GrantState(configuredWhitelist, stillActive, expiredPackages)
     }
 
     /** Grants [packages] for [duration] with [reason] recorded, then reconciles suspend state. */
@@ -110,9 +123,16 @@ class PolicyEngine(
 
     /** Ends a grant early. Reconciliation re-suspends its packages unless another grant covers them. */
     fun revoke(batchId: String) {
-        grantStore.revoke(batchId, clock())
+        val now = clock()
+        val revokedPackages = try {
+            grantStore.activeGrants().filter { it.batchId == batchId }.map { it.packageName }.toSet()
+        } catch (e: PolicyStoreCorruptException) {
+            onError("Policy store unreadable while revoking", e)
+            emptySet()
+        }
+        grantStore.revoke(batchId, now)
         expiryScheduler.cancel(batchId)
-        reconcile()
+        reconcile(revokedPackages)
     }
 
     /**
