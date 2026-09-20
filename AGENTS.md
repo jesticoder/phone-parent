@@ -89,8 +89,14 @@ Shut down with `adb emu kill` when done.
   regardless of whether its alarm ever fired.
 - **Reconciliation**: `PolicyEngine.reconcile()` is the single place that makes actual suspend
   state match the persisted policy; it's idempotent and called from grant/revoke/expiry/boot/app
-  start. If the Room store throws, it fails shut to the dynamic+configured whitelist only (no
-  grants honored) rather than leaving stale suspend state in place.
+  start. Two halves fail independently: re-suspending packages whose access just ended (expired
+  or revoked) needs no whitelist, so it always runs first and is immune to a store or whitelist
+  failure — access must never outlive its window. Deciding what stays *allowed* does need the
+  whitelist: if the Room store throws, that half fails shut to the dynamic whitelist only (no
+  grants, no configured whitelist honored); if whitelist resolution itself throws, that half is
+  skipped entirely, the previously applied policy is left in place, and a bounded retry alarm is
+  armed rather than waiting for an unrelated trigger. See the KDoc on `reconcile()` for the exact
+  breakdown.
 - **Package visibility**: the manifest declares `QUERY_ALL_PACKAGES`. Without it, Android 11+
   package-visibility filtering hides most installed apps from `PackageManager` even though this
   app is Device Owner (confirmed empirically — `queryIntentActivities`/`resolveActivity` came
