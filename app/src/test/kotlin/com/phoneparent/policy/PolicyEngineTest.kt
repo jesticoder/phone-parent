@@ -1,0 +1,153 @@
+package com.phoneparent.policy
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import java.time.Duration
+import java.time.Instant
+
+class PolicyEngineTest {
+
+    private val launchable = setOf("com.example.dialer", "com.example.a", "com.example.b")
+    private val clock = MutableClock(Instant.parse("2026-01-01T00:00:00Z"))
+
+    private lateinit var suspendController: FakeSuspendController
+    private lateinit var grantStore: FakeGrantStore
+    private lateinit var expiryScheduler: FakeExpiryScheduler
+    private lateinit var engine: PolicyEngine
+
+    @Before
+    fun setUp() {
+        suspendController = FakeSuspendController()
+        grantStore = FakeGrantStore()
+        expiryScheduler = FakeExpiryScheduler()
+        engine = PolicyEngine(
+            packageEnumerator = FakePackageEnumerator(launchable),
+            whitelistResolver = FakeWhitelistResolver(setOf("com.example.dialer")),
+            configuredWhitelistStore = FakeConfiguredWhitelistStore(),
+            grantStore = grantStore,
+            suspendController = suspendController,
+            expiryScheduler = expiryScheduler,
+            clock = clock::get
+        )
+    }
+
+    @Test
+    fun `app with no grant stays suspended after reconcile`() {
+        engine.reconcile()
+
+        assertTrue("com.example.a" in suspendController.suspended)
+        assertTrue("com.example.b" in suspendController.suspended)
+    }
+
+    @Test
+    fun `whitelisted app is never suspended`() {
+        engine.reconcile()
+
+        assertFalse("com.example.dialer" in suspendController.suspended)
+    }
+
+    @Test
+    fun `grant unsuspends exactly its packages and nothing else`() {
+        engine.grant(setOf("com.example.a"), Duration.ofMinutes(5), "testing")
+
+        assertFalse("com.example.a" in suspendController.suspended)
+        assertTrue("com.example.b" in suspendController.suspended)
+    }
+
+    @Test
+    fun `grant arms an expiry alarm for its expiry time`() {
+        val batchId = engine.grant(setOf("com.example.a"), Duration.ofMinutes(5), "testing")
+
+        assertEquals(clock.now.plus(Duration.ofMinutes(5)), expiryScheduler.armed[batchId])
+    }
+
+    @Test
+    fun `expiry re-suspends when the alarm fires on time`() {
+        val batchId = engine.grant(setOf("com.example.a"), Duration.ofMinutes(1), "testing")
+        assertFalse("com.example.a" in suspendController.suspended)
+
+        clock.now = clock.now.plus(Duration.ofMinutes(1).plusSeconds(1))
+        engine.onExpiry(batchId)
+
+        assertTrue("com.example.a" in suspendController.suspended)
+    }
+
+    @Test
+    fun `revoke ends a grant early and re-suspends its packages`() {
+        val batchId = engine.grant(setOf("com.example.a"), Duration.ofMinutes(30), "testing")
+        assertFalse("com.example.a" in suspendController.suspended)
+
+        engine.revoke(batchId)
+
+        assertTrue("com.example.a" in suspendController.suspended)
+        assertTrue(batchId in expiryScheduler.cancelled)
+    }
+
+    @Test
+    fun `an expiry missed while the process was dead re-suspends on next start rather than extending`() {
+        // Simulate: a grant was made and the alarm should have fired at T+1m, but the process
+        // was dead the whole time and the alarm never ran. The only thing that survives a
+        // process death is the persisted grant row itself.
+        val grantedAt = clock.now
+        val expiresAt = grantedAt.plus(Duration.ofMinutes(1))
+        grantStore.seed(Grant("missed-batch", "com.example.a", "testing", grantedAt, expiresAt, GrantStatus.ACTIVE))
+
+        // Time has moved well past expiry before the process starts again.
+        clock.now = expiresAt.plus(Duration.ofHours(2))
+
+        // This is what app start / BOOT_COMPLETED calls — no alarm involved.
+        engine.reconcile()
+
+        assertTrue(
+            "a grant missed during process death must re-suspend, not stay unsuspended",
+            "com.example.a" in suspendController.suspended
+        )
+        assertTrue(
+            "the missed grant must be marked EXPIRED, not left ACTIVE (which would extend it)",
+            grantStore.allGrants().single { it.batchId == "missed-batch" }.status == GrantStatus.EXPIRED
+        )
+    }
+
+    @Test
+    fun `reconcile before expiry keeps an active grant unsuspended`() {
+        engine.grant(setOf("com.example.a"), Duration.ofMinutes(10), "testing")
+
+        clock.now = clock.now.plus(Duration.ofMinutes(5))
+        engine.reconcile()
+
+        assertFalse("com.example.a" in suspendController.suspended)
+    }
+
+    @Test
+    fun `corrupt policy store falls back to whitelist only, failing shut`() {
+        grantStore.throwOnRead = true
+
+        engine.reconcile()
+
+        assertFalse("com.example.dialer" in suspendController.suspended)
+        assertTrue("com.example.a" in suspendController.suspended)
+        assertTrue("com.example.b" in suspendController.suspended)
+    }
+
+    @Test
+    fun `corrupt configured whitelist store also fails shut rather than throwing`() {
+        val configuredWhitelistStore = FakeConfiguredWhitelistStore(throwOnGet = true)
+        val corruptEngine = PolicyEngine(
+            packageEnumerator = FakePackageEnumerator(launchable),
+            whitelistResolver = FakeWhitelistResolver(setOf("com.example.dialer")),
+            configuredWhitelistStore = configuredWhitelistStore,
+            grantStore = grantStore,
+            suspendController = suspendController,
+            expiryScheduler = expiryScheduler,
+            clock = clock::get
+        )
+
+        corruptEngine.reconcile()
+
+        assertFalse("com.example.dialer" in suspendController.suspended)
+        assertTrue("com.example.a" in suspendController.suspended)
+    }
+}

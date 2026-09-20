@@ -1,7 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- SCHEDULE_EXACT_ALARM requires the user to grant "Alarms & reminders" in Settings on
+         API 33+, and empirically Device Owner is NOT auto-exempted from that on this emulator
+         image (confirmed: setExactAndAllowWhileIdle threw SecurityException even while holding
+         Device Owner). USE_EXACT_ALARM is a normal, install-time-granted permission instead —
+         Play Console restricts its use to alarm/reminder-category apps, which doesn't apply
+         since this app is never distributed through Play (see PLAN.md). -->
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <!-- Package-visibility filtering (Android 11+) otherwise hides most installed apps from
+         PackageManager queries even though we're Device Owner (confirmed empirically: without
+         this, queryIntentActivities/resolveActivity for launcher/dialer/camera/maps/settings all
+         come back filtered, "AppsFilter: ... BLOCKED" in logcat, and PolicyEngine sees almost no
+         launchable packages to suspend). Enumerating every app is this app's whole job, so the
+         broad grant is the correct fit, not a workaround. -->
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
+
     <application
+        android:name=".PhoneParentApplication"
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
@@ -26,6 +43,19 @@
                 android:resource="@xml/device_admin" />
             <intent-filter>
                 <action android:name="android.app.action.DEVICE_ADMIN_ENABLED" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
+            android:name=".receivers.ExpiryReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".receivers.BootReceiver"
+            android:exported="true"
+            android:permission="android.permission.RECEIVE_BOOT_COMPLETED">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
             </intent-filter>
         </receiver>
 

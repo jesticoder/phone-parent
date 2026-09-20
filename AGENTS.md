@@ -52,6 +52,48 @@ adb shell 'while [[ -z $(getprop sys.boot_completed) ]]; do sleep 1; done'
 `-gpu host` exactly; no env vars, AVD edits, or SDK changes needed. Boot takes ~15-30s.
 Shut down with `adb emu kill` when done.
 
+## PolicyEngine (phase 2)
+
+- **Model**: `PolicyEngine` (`app/src/main/kotlin/com/phoneparent/policy/PolicyEngine.kt`)
+  owns default-deny. Every launchable package (`PackageEnumerator`) is suspended unless it's in
+  the whitelist or has a live grant. The whitelist is dynamic (`WhitelistResolver`: dialer via
+  `TelecomManager`, SMS via `Telephony.Sms.getDefaultSmsPackage`, camera/maps/Settings via intent
+  resolution, this app via `packageName`) plus a `ConfiguredWhitelistStore` for categories with no
+  default-app API to resolve against (currently banking/2FA — explicit user-entered package
+  names, not a guessed constant). The actual default-deny decision is a pure function,
+  `PolicyDecider.decide()`, with no Android dependency — that's what the JUnit tests exercise
+  directly.
+- **Persistence**: Room (`app/src/main/kotlin/com/phoneparent/data/`), not DataStore — grants are
+  structured relational records (package, window, reason, status) that need querying by status
+  and expiry, which fits Room's model better than a key-value/proto store. One `grants` table
+  serves as both current state and the log: rows are never deleted, only transitioned
+  `ACTIVE -> EXPIRED`/`REVOKED`, so the full table is the history.
+- **Expiry**: `AlarmManagerExpiryScheduler` arms one exact alarm per grant batch
+  (`setExactAndAllowWhileIdle`), caught by `receivers/ExpiryReceiver`. Requires the
+  `USE_EXACT_ALARM` manifest permission, not `SCHEDULE_EXACT_ALARM` — confirmed empirically on
+  this emulator image that Device Owner is **not** auto-exempted from the API 33+
+  "Alarms & reminders" special-access requirement, so `SCHEDULE_EXACT_ALARM` throws
+  `SecurityException` at grant time. `receivers/BootReceiver` re-runs reconciliation on
+  `BOOT_COMPLETED` (alarms don't survive reboot); `PhoneParentApplication.onCreate()` does the
+  same on process start. A missed/late alarm is never an extension: reconciliation always
+  compares persisted `expiresAt` to the current clock and re-suspends anything already past it,
+  regardless of whether its alarm ever fired.
+- **Reconciliation**: `PolicyEngine.reconcile()` is the single place that makes actual suspend
+  state match the persisted policy; it's idempotent and called from grant/revoke/expiry/boot/app
+  start. If the Room store throws, it fails shut to the dynamic+configured whitelist only (no
+  grants honored) rather than leaving stale suspend state in place.
+- **Package visibility**: the manifest declares `QUERY_ALL_PACKAGES`. Without it, Android 11+
+  package-visibility filtering hides most installed apps from `PackageManager` even though this
+  app is Device Owner (confirmed empirically — `queryIntentActivities`/`resolveActivity` came
+  back filtered, `AppsFilter: ... BLOCKED` in logcat) — seeing every app is this app's whole job,
+  so the broad grant is the correct fit here, not a `<queries>` workaround.
+- **Tests**: `app/src/test/kotlin/com/phoneparent/policy/` — plain JUnit (no Robolectric, no
+  device) using in-memory fakes in `Fakes.kt` for every Android-facing seam
+  (`PackageEnumerator`, `WhitelistResolver`, `SuspendController`, `GrantStore`,
+  `ConfiguredWhitelistStore`, `ExpiryScheduler`) plus a `MutableClock` to move time without
+  sleeping. Run with `./gradlew testDebugUnitTest`. CI (`.github/workflows/ci.yml`) runs this and
+  `assembleDebug` on every PR; it does not run the emulator.
+
 ## Maintaining this file
 
 Keep this file for knowledge useful to almost every future agent session in this project.
