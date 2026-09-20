@@ -1,0 +1,84 @@
+package com.phoneparent.policy
+
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.provider.MediaStore
+import android.provider.Settings
+import android.provider.Telephony
+import android.telecom.TelecomManager
+
+/** Thrown when a whitelist category can't be resolved at all — distinct from a category that
+ *  simply has no handler installed, which resolves to nothing. */
+class WhitelistUnresolvableException(message: String, cause: Throwable? = null) : Exception(message, cause)
+
+/**
+ * Seam for the dynamic (device-provided) half of the whitelist. PolicyEngine also has a
+ * [ConfiguredWhitelistStore] for the half that can't be resolved this way (banking/2FA).
+ */
+interface WhitelistResolver {
+    /** A category whose app isn't present on this device is simply omitted; a category that
+     *  can't be queried at all throws [WhitelistUnresolvableException] instead of resolving
+     *  to nothing, so a failed lookup never reads as "never-blocked app not installed". */
+    @Throws(WhitelistUnresolvableException::class)
+    fun resolve(): Set<String>
+}
+
+/**
+ * Resolves each whitelist category through a role/default-app API or intent resolution instead
+ * of a hard-coded package name — phase 1 already hit a hard-coded-package trap
+ * (`com.android.calculator2` doesn't exist on this project's `google_apis` emulator image).
+ *
+ * Categories: dialer, SMS, camera, maps, Settings, and this app itself. Banking/2FA has no
+ * default-app API to resolve against, so it isn't attempted here; see [ConfiguredWhitelistStore].
+ * A category whose handler isn't installed (e.g. no Maps app on a non-Play emulator image)
+ * resolves to nothing for that slot rather than throwing — the rest of the whitelist still works.
+ */
+class AndroidWhitelistResolver(
+    private val context: Context,
+    private val packageManager: PackageManager = context.packageManager
+) : WhitelistResolver {
+
+    override fun resolve(): Set<String> {
+        val result = mutableSetOf<String>()
+        result += context.packageName
+
+        resolveDialer()?.let { result += it }
+        resolveSms()?.let { result += it }
+        result += resolveByIntent(Intent(MediaStore.ACTION_IMAGE_CAPTURE))
+        result += resolveByIntent(Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0")))
+        result += resolveByIntent(Intent(Settings.ACTION_SETTINGS))
+
+        return result
+    }
+
+    private fun resolveDialer(): String? = try {
+        context.getSystemService(TelecomManager::class.java)?.defaultDialerPackage
+    } catch (e: Exception) {
+        throw WhitelistUnresolvableException("defaultDialerPackage unavailable", e)
+    }
+
+    private fun resolveSms(): String? = try {
+        Telephony.Sms.getDefaultSmsPackage(context)
+    } catch (e: Exception) {
+        throw WhitelistUnresolvableException("getDefaultSmsPackage unavailable", e)
+    }
+
+    private fun resolveByIntent(intent: Intent): Set<String> = try {
+        packageManager
+            .queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY)
+            .mapNotNull { it.activityInfo?.packageName }
+            .filterTo(mutableSetOf(), ::isSystemPackage)
+    } catch (e: Exception) {
+        throw WhitelistUnresolvableException("queryIntentActivities failed for $intent", e)
+    }
+
+    private fun isSystemPackage(packageName: String): Boolean = try {
+        val flags = packageManager.getApplicationInfo(packageName, 0).flags
+        flags and (ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0
+    } catch (e: PackageManager.NameNotFoundException) {
+        false
+    }
+}
