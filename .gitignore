@@ -1,0 +1,24 @@
+# Local SDK/NDK path — machine-specific, never commit
+local.properties
+
+# Gradle
+.gradle/
+build/
+*/build/
+
+# Android Studio / IntelliJ
+.idea/
+*.iml
+.DS_Store
+captures/
+.cxx/
+
+# Keystores
+*.jks
+*.keystore
+
+# Logs
+*.log
+
+# Local agent/harness settings, not project config
+.claude/settings.local.json
