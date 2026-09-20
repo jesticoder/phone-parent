@@ -35,12 +35,22 @@ environment/setup facts that hold across all of them.
 - `AdminReceiver` (`app/src/main/kotlin/com/phoneparent/AdminReceiver.kt`) is the
   `DeviceAdminReceiver` subclass; its device-admin policy XML is
   `app/src/main/res/xml/device_admin.xml`.
+- The `google_apis` x86_64 image has no `com.android.calculator2`; use a package that's
+  actually present (verify with `adb shell pm list packages`) for any hard-coded debug
+  target — phase 1's debug screen targets `com.google.android.deskclock` (Clock).
 
 ## Emulator graphics
 
-The default software GL renderer segfaults on this host; the working `-gpu` mode/launch flags
-were still being pinned down as of phase 1. Check for a confirmed launch command before
-reinventing one.
+The bundled SwiftShader software renderer's JIT render thread segfaults on this host because
+SELinux is Enforcing with `selinuxuser_execheap` off. Every `-gpu`-software mode hits this —
+don't spend time on software-renderer flags. Use the real GPU instead:
+```
+emulator -avd phoneparent -no-window -no-audio -no-snapshot -no-boot-anim -gpu host &
+adb wait-for-device
+adb shell 'while [[ -z $(getprop sys.boot_completed) ]]; do sleep 1; done'
+```
+`-gpu host` exactly; no env vars, AVD edits, or SDK changes needed. Boot takes ~15-30s.
+Shut down with `adb emu kill` when done.
 
 ## Maintaining this file
 

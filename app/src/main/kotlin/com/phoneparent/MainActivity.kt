@@ -18,10 +18,12 @@ class MainActivity : AppCompatActivity() {
     companion object {
         private const val TAG = "PhoneParentDebug"
 
-        // Present on the google_apis (non-Play) x86_64 system image used for this phase's
-        // verification. Phase 2's PolicyEngine will pick targets dynamically instead of
-        // hard-coding one; this constant only needs to hold for the phase-1 debug button.
-        private const val TARGET_PACKAGE = "com.android.calculator2"
+        // Clock app: present as a real launcher activity on the google_apis (non-Play)
+        // x86_64 system image used for this phase's verification (this image has no
+        // com.android.calculator2). Phase 2's PolicyEngine will pick targets dynamically
+        // instead of hard-coding one; this constant only needs to hold for the phase-1
+        // debug button.
+        private const val TARGET_PACKAGE = "com.google.android.deskclock"
     }
 
     private lateinit var devicePolicyManager: DevicePolicyManager
