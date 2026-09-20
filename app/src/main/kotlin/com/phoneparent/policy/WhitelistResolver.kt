@@ -11,12 +11,19 @@ import android.provider.Telephony
 import android.telecom.TelecomManager
 import android.util.Log
 
+/** Thrown when a whitelist category can't be resolved at all — distinct from a category that
+ *  simply has no handler installed, which resolves to nothing. */
+class WhitelistUnresolvableException(message: String, cause: Throwable? = null) : Exception(message, cause)
+
 /**
  * Seam for the dynamic (device-provided) half of the whitelist. PolicyEngine also has a
  * [ConfiguredWhitelistStore] for the half that can't be resolved this way (banking/2FA).
  */
 interface WhitelistResolver {
-    /** Best-effort: a category whose app isn't present on this device is simply omitted. */
+    /** A category whose app isn't present on this device is simply omitted; a category that
+     *  can't be queried at all throws [WhitelistUnresolvableException] instead of resolving
+     *  to nothing, so a failed lookup never reads as "never-blocked app not installed". */
+    @Throws(WhitelistUnresolvableException::class)
     fun resolve(): Set<String>
 }
 
@@ -63,13 +70,12 @@ class AndroidWhitelistResolver(
     }
 
     private fun resolveByIntent(intent: Intent): Set<String> = try {
-        val handlers = packageManager
+        packageManager
             .queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY)
             .mapNotNull { it.activityInfo?.packageName }
-        IntentHandlers.systemHandlers(handlers, ::isSystemPackage)
+            .filterTo(mutableSetOf(), ::isSystemPackage)
     } catch (e: Exception) {
-        Log.w(TAG, "queryIntentActivities failed for $intent", e)
-        emptySet()
+        throw WhitelistUnresolvableException("queryIntentActivities failed for $intent", e)
     }
 
     private fun isSystemPackage(packageName: String): Boolean = try {
@@ -82,19 +88,4 @@ class AndroidWhitelistResolver(
     companion object {
         private const val TAG = "WhitelistResolver"
     }
-}
-
-/**
- * Turns the handlers of a category intent into whitelist packages, with no Android dependency so
- * it can be exercised directly by unit tests.
- *
- * Only system/updated-system handlers are whitelisted, and which package the user picked as the
- * default is never consulted: otherwise the owner — the adversary — could whitelist an app
- * permanently and without a log entry by installing one that declares the same intent filter, or
- * empty out a never-blocked category by making a third-party app its default. A third-party
- * handler stays reachable through a time-boxed grant or the configured whitelist.
- */
-object IntentHandlers {
-    fun systemHandlers(handlers: List<String>, isSystem: (String) -> Boolean): Set<String> =
-        handlers.filterTo(mutableSetOf(), isSystem)
 }

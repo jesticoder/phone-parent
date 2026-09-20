@@ -35,12 +35,19 @@ class PolicyEngine(
      *
      * Fails shut: if the grant store or configured whitelist can't be read, this falls back to
      * the dynamic whitelist only (no grants honored) rather than leaving the previous, possibly
-     * wrong, suspend state in place.
+     * wrong, suspend state in place. A whitelist that can't be resolved is the opposite case —
+     * acting on a partial never-blocked set could suspend Settings and lock the owner out — so
+     * that aborts the pass and leaves the already-applied policy alone until the next one.
      */
     fun reconcile() {
         val now = clock()
         val launchable = packageEnumerator.launchablePackages()
-        val dynamicWhitelist = whitelistResolver.resolve()
+        val dynamicWhitelist = try {
+            whitelistResolver.resolve()
+        } catch (e: WhitelistUnresolvableException) {
+            onError("Whitelist unresolvable, leaving suspend state untouched", e)
+            return
+        }
 
         val (configuredWhitelist, activeGrants) = try {
             val grants = grantStore.activeGrants()

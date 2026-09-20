@@ -168,4 +168,48 @@ class PolicyEngineTest {
         assertFalse("com.example.dialer" in suspendController.suspended)
         assertTrue("com.example.a" in suspendController.suspended)
     }
+
+    @Test
+    fun `an unresolvable whitelist aborts reconcile instead of suspending from a partial one`() {
+        val resolver = FakeWhitelistResolver(setOf("com.example.dialer"), throwOnResolve = true)
+        val errors = mutableListOf<String>()
+        val failing = PolicyEngine(
+            packageEnumerator = FakePackageEnumerator(launchable),
+            whitelistResolver = resolver,
+            configuredWhitelistStore = configuredWhitelistStore,
+            grantStore = grantStore,
+            suspendController = suspendController,
+            expiryScheduler = expiryScheduler,
+            clock = clock::get,
+            onError = { message, _ -> errors += message }
+        )
+
+        failing.reconcile()
+
+        assertEquals(emptySet<String>(), suspendController.suspended)
+        assertEquals(1, errors.size)
+
+        resolver.throwOnResolve = false
+        failing.reconcile()
+
+        assertTrue("com.example.a" in suspendController.suspended)
+        assertFalse("com.example.dialer" in suspendController.suspended)
+    }
+
+    @Test
+    fun `a whitelist that resolves to nothing without throwing still applies default-deny`() {
+        val empty = PolicyEngine(
+            packageEnumerator = FakePackageEnumerator(launchable),
+            whitelistResolver = FakeWhitelistResolver(emptySet()),
+            configuredWhitelistStore = configuredWhitelistStore,
+            grantStore = grantStore,
+            suspendController = suspendController,
+            expiryScheduler = expiryScheduler,
+            clock = clock::get
+        )
+
+        empty.reconcile()
+
+        assertEquals(launchable, suspendController.suspended)
+    }
 }

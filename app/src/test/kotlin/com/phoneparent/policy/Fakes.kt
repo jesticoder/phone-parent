@@ -9,8 +9,14 @@ class FakePackageEnumerator(private val launchable: Set<String>) : PackageEnumer
     override fun launchablePackages(): Set<String> = launchable
 }
 
-class FakeWhitelistResolver(private val whitelist: Set<String>) : WhitelistResolver {
-    override fun resolve(): Set<String> = whitelist
+class FakeWhitelistResolver(
+    private val whitelist: Set<String>,
+    var throwOnResolve: Boolean = false
+) : WhitelistResolver {
+    override fun resolve(): Set<String> {
+        if (throwOnResolve) throw WhitelistUnresolvableException("fake whitelist unresolvable")
+        return whitelist
+    }
 }
 
 class FakeConfiguredWhitelistStore(

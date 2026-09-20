@@ -96,11 +96,13 @@ Shut down with `adb emu kill` when done.
   app is Device Owner (confirmed empirically — `queryIntentActivities`/`resolveActivity` came
   back filtered, `AppsFilter: ... BLOCKED` in logcat) — seeing every app is this app's whole job,
   so the broad grant is the correct fit here, not a `<queries>` workaround.
-- **Tests**: `app/src/test/kotlin/com/phoneparent/policy/` — plain JUnit (no Robolectric, no
-  device) using in-memory fakes in `Fakes.kt` for every Android-facing seam
+- **Tests**: `app/src/test/kotlin/com/phoneparent/policy/` — plain JUnit (no device) using
+  in-memory fakes in `Fakes.kt` for every Android-facing seam
   (`PackageEnumerator`, `WhitelistResolver`, `SuspendController`, `GrantStore`,
   `ConfiguredWhitelistStore`, `ExpiryScheduler`) plus a `MutableClock` to move time without
-  sleeping. Run with `./gradlew testDebugUnitTest`. CI (`.github/workflows/ci.yml`) runs this and
+  sleeping. The one exception is `AndroidWhitelistResolverTest`, which runs under Robolectric
+  because the intent-resolution rules above are `PackageManager` behaviour and a fake predicate
+  would assert nothing. Run with `./gradlew testDebugUnitTest`. CI (`.github/workflows/ci.yml`) runs this and
   `assembleDebug` on every PR; it does not run the emulator.
 
 ## Maintaining this file
