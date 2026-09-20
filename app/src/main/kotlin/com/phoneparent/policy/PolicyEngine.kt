@@ -94,6 +94,32 @@ class PolicyEngine(
         reconcile()
     }
 
+    /**
+     * Adds a package to the banking/2FA whitelist and reconciles so it stops being suspended.
+     * PLAN.md names banking/2FA as never-blocked, but there's no default-app API to resolve it
+     * against, so it's entered by hand (debug screen today, parent UI later).
+     */
+    fun addConfiguredWhitelistPackage(packageName: String) {
+        require(packageName.isNotBlank()) { "package name must not be blank" }
+        configuredWhitelistStore.add(packageName)
+        reconcile()
+    }
+
+    /** Removes a package from the banking/2FA whitelist; reconciliation re-suspends it. */
+    fun removeConfiguredWhitelistPackage(packageName: String) {
+        require(packageName.isNotBlank()) { "package name must not be blank" }
+        configuredWhitelistStore.remove(packageName)
+        reconcile()
+    }
+
+    /** Read-only snapshot of the configured whitelist, for display. */
+    fun configuredWhitelistSnapshot(): Set<String> = try {
+        configuredWhitelistStore.get()
+    } catch (e: PolicyStoreCorruptException) {
+        onError("Configured whitelist unreadable while reading snapshot", e)
+        emptySet()
+    }
+
     /** Read-only snapshot of grants active right now, for display (e.g. the debug screen). */
     fun activeGrantsSnapshot(): List<Grant> = try {
         val now = clock()

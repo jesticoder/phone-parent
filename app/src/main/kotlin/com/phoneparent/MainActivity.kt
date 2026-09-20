@@ -49,6 +49,10 @@ class MainActivity : AppCompatActivity() {
     private lateinit var etGrantReason: EditText
     private lateinit var btnGrant: Button
     private lateinit var btnReconcileNow: Button
+    private lateinit var etWhitelistPackage: EditText
+    private lateinit var btnWhitelistAdd: Button
+    private lateinit var btnWhitelistRemove: Button
+    private lateinit var tvConfiguredWhitelist: TextView
     private lateinit var tvNoGrants: TextView
     private lateinit var llActiveGrants: LinearLayout
 
@@ -79,6 +83,10 @@ class MainActivity : AppCompatActivity() {
         etGrantReason = findViewById(R.id.etGrantReason)
         btnGrant = findViewById(R.id.btnGrant)
         btnReconcileNow = findViewById(R.id.btnReconcileNow)
+        etWhitelistPackage = findViewById(R.id.etWhitelistPackage)
+        btnWhitelistAdd = findViewById(R.id.btnWhitelistAdd)
+        btnWhitelistRemove = findViewById(R.id.btnWhitelistRemove)
+        tvConfiguredWhitelist = findViewById(R.id.tvConfiguredWhitelist)
         tvNoGrants = findViewById(R.id.tvNoGrants)
         llActiveGrants = findViewById(R.id.llActiveGrants)
 
@@ -86,6 +94,8 @@ class MainActivity : AppCompatActivity() {
         btnToggleSuspend.setOnClickListener { onToggleSuspendClicked() }
         btnGrant.setOnClickListener { onGrantClicked() }
         btnReconcileNow.setOnClickListener { onReconcileClicked() }
+        btnWhitelistAdd.setOnClickListener { onConfiguredWhitelistClicked(add = true) }
+        btnWhitelistRemove.setOnClickListener { onConfiguredWhitelistClicked(add = false) }
 
         refreshState()
     }
@@ -116,6 +126,8 @@ class MainActivity : AppCompatActivity() {
         btnToggleSuspend.isEnabled = isOwner
         btnGrant.isEnabled = isOwner
         btnReconcileNow.isEnabled = isOwner
+        btnWhitelistAdd.isEnabled = isOwner
+        btnWhitelistRemove.isEnabled = isOwner
 
         if (!isOwner) {
             tvSuspendedState.text = "Suspend state: unavailable (not Device Owner)"
@@ -131,6 +143,7 @@ class MainActivity : AppCompatActivity() {
 
         updateSuspendedReadout()
         refreshActiveGrants()
+        refreshConfiguredWhitelist()
     }
 
     private fun updateSuspendedReadout() {
@@ -204,6 +217,55 @@ class MainActivity : AppCompatActivity() {
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "reconcile failed", e)
+            }
+        }
+    }
+
+    private fun onConfiguredWhitelistClicked(add: Boolean) {
+        val pkg = etWhitelistPackage.text.toString().trim()
+        if (pkg.isEmpty()) {
+            Toast.makeText(this, "Enter a package name", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        app.policyExecutor.execute {
+            try {
+                if (add) {
+                    app.policyEngine.addConfiguredWhitelistPackage(pkg)
+                } else {
+                    app.policyEngine.removeConfiguredWhitelistPackage(pkg)
+                }
+                mainHandler.post {
+                    Toast.makeText(
+                        this,
+                        if (add) "Whitelisted $pkg" else "Removed $pkg from whitelist",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                    refreshState()
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "configured whitelist update failed", e)
+                mainHandler.post {
+                    Toast.makeText(this, "Whitelist update failed: ${e.message}", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+
+    private fun refreshConfiguredWhitelist() {
+        app.policyExecutor.execute {
+            val entries = try {
+                app.policyEngine.configuredWhitelistSnapshot()
+            } catch (e: Exception) {
+                Log.e(TAG, "failed to read configured whitelist", e)
+                emptySet<String>()
+            }
+            mainHandler.post {
+                tvConfiguredWhitelist.text = if (entries.isEmpty()) {
+                    "No banking/2FA packages configured"
+                } else {
+                    entries.sorted().joinToString("\n")
+                }
             }
         }
     }

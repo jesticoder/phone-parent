@@ -8,7 +8,6 @@ import android.util.Log
 interface SuspendController {
     fun suspend(packages: Set<String>)
     fun unsuspend(packages: Set<String>)
-    fun isSuspended(packageName: String): Boolean
 }
 
 class DevicePolicySuspendController(
@@ -19,14 +18,6 @@ class DevicePolicySuspendController(
     override fun suspend(packages: Set<String>) = setSuspended(packages, true)
 
     override fun unsuspend(packages: Set<String>) = setSuspended(packages, false)
-
-    override fun isSuspended(packageName: String): Boolean = try {
-        devicePolicyManager.isPackageSuspended(adminComponent, packageName)
-    } catch (e: Exception) {
-        // Not installed, or not Device Owner yet — treat as "not suspended" for read purposes.
-        Log.w(TAG, "isPackageSuspended failed for $packageName", e)
-        false
-    }
 
     private fun setSuspended(packages: Set<String>, suspended: Boolean) {
         if (packages.isEmpty()) return

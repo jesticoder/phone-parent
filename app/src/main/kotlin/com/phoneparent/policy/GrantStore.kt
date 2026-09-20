@@ -19,10 +19,6 @@ interface GrantStore {
     @Throws(PolicyStoreCorruptException::class)
     fun activeGrants(): List<Grant>
 
-    /** Full history, newest first, for the debug UI. */
-    @Throws(PolicyStoreCorruptException::class)
-    fun allGrants(): List<Grant>
-
     /** Adds one ACTIVE row per package, all sharing a freshly generated batchId. Returns it. */
     fun addGrant(packages: Set<String>, reason: String, grantedAt: Instant, expiresAt: Instant): String
 

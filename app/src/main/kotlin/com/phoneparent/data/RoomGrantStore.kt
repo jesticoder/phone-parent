@@ -11,8 +11,6 @@ class RoomGrantStore(private val dao: GrantDao) : GrantStore {
 
     override fun activeGrants(): List<Grant> = readOrFailShut { dao.activeGrants().map(::toDomain) }
 
-    override fun allGrants(): List<Grant> = readOrFailShut { dao.allGrants().map(::toDomain) }
-
     override fun addGrant(packages: Set<String>, reason: String, grantedAt: Instant, expiresAt: Instant): String {
         val batchId = UUID.randomUUID().toString()
         val entities = packages.map { pkg ->

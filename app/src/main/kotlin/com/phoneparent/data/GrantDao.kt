@@ -12,9 +12,6 @@ interface GrantDao {
     @Query("SELECT * FROM grants WHERE status = 'ACTIVE'")
     fun activeGrants(): List<GrantEntity>
 
-    @Query("SELECT * FROM grants ORDER BY id DESC")
-    fun allGrants(): List<GrantEntity>
-
     @Query(
         "UPDATE grants SET status = :status, resolvedAtEpochMs = :resolvedAtEpochMs " +
             "WHERE batchId = :batchId AND status = 'ACTIVE'"

@@ -16,11 +16,6 @@ import java.time.Instant
 interface ExpiryScheduler {
     fun arm(batchId: String, expiresAt: Instant)
     fun cancel(batchId: String)
-
-    /** Re-arms every currently active batch, e.g. after BOOT_COMPLETED. */
-    fun rearmAll(batches: Map<String, Instant>) {
-        batches.forEach { (batchId, expiresAt) -> arm(batchId, expiresAt) }
-    }
 }
 
 class AlarmManagerExpiryScheduler(

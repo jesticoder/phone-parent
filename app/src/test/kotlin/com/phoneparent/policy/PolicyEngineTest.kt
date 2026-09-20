@@ -16,6 +16,7 @@ class PolicyEngineTest {
     private lateinit var suspendController: FakeSuspendController
     private lateinit var grantStore: FakeGrantStore
     private lateinit var expiryScheduler: FakeExpiryScheduler
+    private lateinit var configuredWhitelistStore: FakeConfiguredWhitelistStore
     private lateinit var engine: PolicyEngine
 
     @Before
@@ -23,10 +24,11 @@ class PolicyEngineTest {
         suspendController = FakeSuspendController()
         grantStore = FakeGrantStore()
         expiryScheduler = FakeExpiryScheduler()
+        configuredWhitelistStore = FakeConfiguredWhitelistStore()
         engine = PolicyEngine(
             packageEnumerator = FakePackageEnumerator(launchable),
             whitelistResolver = FakeWhitelistResolver(setOf("com.example.dialer")),
-            configuredWhitelistStore = FakeConfiguredWhitelistStore(),
+            configuredWhitelistStore = configuredWhitelistStore,
             grantStore = grantStore,
             suspendController = suspendController,
             expiryScheduler = expiryScheduler,
@@ -107,7 +109,7 @@ class PolicyEngineTest {
         )
         assertTrue(
             "the missed grant must be marked EXPIRED, not left ACTIVE (which would extend it)",
-            grantStore.allGrants().single { it.batchId == "missed-batch" }.status == GrantStatus.EXPIRED
+            grantStore.statusOf("missed-batch") == GrantStatus.EXPIRED
         )
     }
 
@@ -119,6 +121,22 @@ class PolicyEngineTest {
         engine.reconcile()
 
         assertFalse("com.example.a" in suspendController.suspended)
+    }
+
+    @Test
+    fun `a configured (banking) package is not suspended, and is re-suspended once removed`() {
+        engine.reconcile()
+        assertTrue("com.example.a" in suspendController.suspended)
+
+        engine.addConfiguredWhitelistPackage("com.example.a")
+
+        assertFalse("com.example.a" in suspendController.suspended)
+        assertEquals(setOf("com.example.a"), engine.configuredWhitelistSnapshot())
+
+        engine.removeConfiguredWhitelistPackage("com.example.a")
+
+        assertTrue("com.example.a" in suspendController.suspended)
+        assertEquals(emptySet<String>(), engine.configuredWhitelistSnapshot())
     }
 
     @Test

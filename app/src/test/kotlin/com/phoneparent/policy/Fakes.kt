@@ -45,11 +45,6 @@ class FakeGrantStore(var throwOnRead: Boolean = false) : GrantStore {
         return rows.filter { it.status == GrantStatus.ACTIVE }
     }
 
-    override fun allGrants(): List<Grant> {
-        if (throwOnRead) throw PolicyStoreCorruptException("fake grant store corrupted")
-        return rows.toList()
-    }
-
     override fun addGrant(packages: Set<String>, reason: String, grantedAt: Instant, expiresAt: Instant): String {
         val batchId = UUID.randomUUID().toString()
         packages.forEach { pkg ->
@@ -67,6 +62,9 @@ class FakeGrantStore(var throwOnRead: Boolean = false) : GrantStore {
     fun seed(grant: Grant) {
         rows += grant
     }
+
+    /** Test-only read of a batch's persisted status; production code has no such read path. */
+    fun statusOf(batchId: String): GrantStatus = rows.first { it.batchId == batchId }.status
 
     private fun transition(batchId: String, status: GrantStatus) {
         for (i in rows.indices) {
@@ -87,8 +85,6 @@ class FakeSuspendController(initiallySuspended: Set<String> = emptySet()) : Susp
     override fun unsuspend(packages: Set<String>) {
         suspended -= packages
     }
-
-    override fun isSuspended(packageName: String): Boolean = packageName in suspended
 }
 
 class FakeExpiryScheduler : ExpiryScheduler {
