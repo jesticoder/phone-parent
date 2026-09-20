@@ -2,6 +2,7 @@ package com.phoneparent.policy
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.MediaStore
@@ -66,14 +67,25 @@ class AndroidWhitelistResolver(
             .resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)
             ?.activityInfo
             ?.packageName
-        IntentHandlers.packagesFor(default) {
-            packageManager
-                .queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY)
-                .mapNotNull { it.activityInfo?.packageName }
-        }
+        IntentHandlers.packagesFor(
+            defaultPackage = default,
+            handlers = {
+                packageManager
+                    .queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY)
+                    .mapNotNull { it.activityInfo?.packageName }
+            },
+            isSystem = ::isSystemPackage
+        )
     } catch (e: Exception) {
         Log.w(TAG, "resolveActivity failed for $intent", e)
         emptySet()
+    }
+
+    private fun isSystemPackage(packageName: String): Boolean = try {
+        val flags = packageManager.getApplicationInfo(packageName, 0).flags
+        flags and (ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0
+    } catch (e: PackageManager.NameNotFoundException) {
+        false
     }
 
     companion object {
@@ -87,14 +99,26 @@ class AndroidWhitelistResolver(
  *
  * `PackageManager.resolveActivity` returns the activity *resolver* (package name [RESOLVER]),
  * not null, when several activities match and the user has set no default. That sentinel is not
- * a real handler: in that case every matching handler for the category is whitelisted instead.
+ * a real handler: in that case every matching handler for the category is considered instead.
+ *
+ * Only system/updated-system handlers survive: otherwise the owner — the adversary — could
+ * whitelist an app permanently and without a log entry just by installing something that
+ * declares the same intent filter. A third-party handler stays reachable through a time-boxed
+ * grant or the configured whitelist.
  */
 object IntentHandlers {
     const val RESOLVER = "android"
 
-    fun packagesFor(defaultPackage: String?, handlers: () -> List<String>): Set<String> = when {
-        defaultPackage == null -> emptySet()
-        defaultPackage != RESOLVER -> setOf(defaultPackage)
-        else -> handlers().filterTo(mutableSetOf()) { it != RESOLVER }
+    fun packagesFor(
+        defaultPackage: String?,
+        handlers: () -> List<String>,
+        isSystem: (String) -> Boolean
+    ): Set<String> {
+        val candidates = when {
+            defaultPackage == null -> emptyList()
+            defaultPackage != RESOLVER -> listOf(defaultPackage)
+            else -> handlers().filter { it != RESOLVER }
+        }
+        return candidates.filterTo(mutableSetOf(), isSystem)
     }
 }

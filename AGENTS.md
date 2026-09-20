@@ -63,7 +63,11 @@ Shut down with `adb emu kill` when done.
   `TelecomManager`, SMS via `Telephony.Sms.getDefaultSmsPackage`, camera/maps/Settings via intent
   resolution, this app via `packageName`) plus a `ConfiguredWhitelistStore` for categories with no
   default-app API to resolve against (currently banking/2FA — explicit user-entered package
-  names, not a guessed constant). The actual default-deny decision is a pure function,
+  names, not a guessed constant). The intent-resolved categories (camera/maps/Settings) accept
+  **only system or updated-system handlers** — do not "simplify" that filter away: without it the
+  owner permanently whitelists any app, with no grant and no log entry, just by installing one
+  that declares the same intent filter. The role-based dialer/SMS lookups deliberately keep no
+  such filter (a third-party dialer/SMS app must still work); closing that bypass is phase 6. The actual default-deny decision is a pure function,
   `PolicyDecider.decide()`, with no Android dependency — that's what the JUnit tests exercise
   directly.
 - **Persistence**: Room (`app/src/main/kotlin/com/phoneparent/data/`), not DataStore — grants are
