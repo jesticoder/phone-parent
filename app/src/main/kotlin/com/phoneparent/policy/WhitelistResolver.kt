@@ -40,9 +40,9 @@ class AndroidWhitelistResolver(
 
         resolveDialer()?.let { result += it }
         resolveSms()?.let { result += it }
-        resolveByIntent(Intent(MediaStore.ACTION_IMAGE_CAPTURE))?.let { result += it }
-        resolveByIntent(Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0")))?.let { result += it }
-        resolveByIntent(Intent(Settings.ACTION_SETTINGS))?.let { result += it }
+        result += resolveByIntent(Intent(MediaStore.ACTION_IMAGE_CAPTURE))
+        result += resolveByIntent(Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0")))
+        result += resolveByIntent(Intent(Settings.ACTION_SETTINGS))
 
         return result
     }
@@ -61,14 +61,40 @@ class AndroidWhitelistResolver(
         null
     }
 
-    private fun resolveByIntent(intent: Intent): String? = try {
-        packageManager.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName
+    private fun resolveByIntent(intent: Intent): Set<String> = try {
+        val default = packageManager
+            .resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)
+            ?.activityInfo
+            ?.packageName
+        IntentHandlers.packagesFor(default) {
+            packageManager
+                .queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY)
+                .mapNotNull { it.activityInfo?.packageName }
+        }
     } catch (e: Exception) {
         Log.w(TAG, "resolveActivity failed for $intent", e)
-        null
+        emptySet()
     }
 
     companion object {
         private const val TAG = "WhitelistResolver"
+    }
+}
+
+/**
+ * Turns the outcome of an intent lookup into whitelist packages, with no Android dependency so
+ * it can be exercised directly by unit tests.
+ *
+ * `PackageManager.resolveActivity` returns the activity *resolver* (package name [RESOLVER]),
+ * not null, when several activities match and the user has set no default. That sentinel is not
+ * a real handler: in that case every matching handler for the category is whitelisted instead.
+ */
+object IntentHandlers {
+    const val RESOLVER = "android"
+
+    fun packagesFor(defaultPackage: String?, handlers: () -> List<String>): Set<String> = when {
+        defaultPackage == null -> emptySet()
+        defaultPackage != RESOLVER -> setOf(defaultPackage)
+        else -> handlers().filterTo(mutableSetOf()) { it != RESOLVER }
     }
 }

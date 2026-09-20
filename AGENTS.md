@@ -6,15 +6,18 @@ environment/setup facts that hold across all of them.
 
 ## Toolchain
 
-- **JDK 21 is pinned**, not the system JDK: AGP rejects the system JDK 25 on this machine.
-  `gradle.properties` sets `org.gradle.java.home` explicitly so a fresh shell can't pick the
-  wrong one. If invoking Gradle outside the wrapper's default env, also export:
+- **JDK 21, not the system JDK**: AGP rejects the system JDK 25 on this machine. `gradle.properties`
+  is deliberately free of an `org.gradle.java.home` pin (that path exists only here, and it breaks
+  CI's `ubuntu-latest` runner) — a local shell selects the JDK through the environment instead, so
+  export this before invoking Gradle:
   ```
   export JAVA_HOME="$HOME/.local/jdk/jdk21"
   export ANDROID_HOME="$HOME/Android/Sdk"
   export ANDROID_SDK_ROOT="$ANDROID_HOME"
   export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$ANDROID_HOME/cmdline-tools/latest/bin:$JAVA_HOME/bin:$PATH"
   ```
+- **minSdk 33** (Android 13): the floor exists so exact alarms need only the non-revocable
+  `USE_EXACT_ALARM` permission, with no legacy API 31/32 `SCHEDULE_EXACT_ALARM` compatibility path.
 - compileSdk/targetSdk 35, build-tools 35.0.0, AGP 8.6.1, Kotlin 2.0.20, Gradle 8.9 (wrapper
   committed — always build via `./gradlew`, never a system `gradle`).
 - `local.properties` (SDK path) is machine-specific and gitignored; regenerate it or let

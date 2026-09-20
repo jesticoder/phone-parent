@@ -16,6 +16,7 @@ import androidx.appcompat.app.AppCompatActivity
 import com.phoneparent.policy.Grant
 import java.time.Duration
 import java.time.Instant
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Debug screen: proves Device Owner is held (phase 1), and exercises the phase-2 PolicyEngine
@@ -59,9 +60,11 @@ class MainActivity : AppCompatActivity() {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val app: PhoneParentApplication by lazy { application as PhoneParentApplication }
 
+    private val tickRefreshInFlight = AtomicBoolean(false)
+
     private val refreshTicker = object : Runnable {
         override fun run() {
-            refreshActiveGrants()
+            refreshActiveGrants(fromTicker = true)
             mainHandler.postDelayed(this, REFRESH_INTERVAL_MS)
         }
     }
@@ -281,8 +284,9 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun refreshActiveGrants() {
+    private fun refreshActiveGrants(fromTicker: Boolean = false) {
         if (!isDeviceOwner()) return
+        if (fromTicker && !tickRefreshInFlight.compareAndSet(false, true)) return
 
         app.policyExecutor.execute {
             val grants = try {
@@ -291,6 +295,7 @@ class MainActivity : AppCompatActivity() {
                 Log.e(TAG, "failed to read active grants", e)
                 emptyList()
             }
+            if (fromTicker) tickRefreshInFlight.set(false)
             mainHandler.post { renderGrants(grants) }
         }
     }
