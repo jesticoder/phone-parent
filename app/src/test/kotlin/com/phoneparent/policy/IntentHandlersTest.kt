@@ -5,64 +5,39 @@ import org.junit.Test
 
 class IntentHandlersTest {
 
-    private val systemPackages = setOf(
-        "com.example.camera",
-        "com.example.othercamera",
-        IntentHandlers.RESOLVER
-    )
+    private val systemPackages = setOf("com.android.camera", "com.android.camera2")
 
-    private fun packagesFor(defaultPackage: String?, handlers: () -> List<String>) =
-        IntentHandlers.packagesFor(defaultPackage, handlers) { it in systemPackages }
+    private fun whitelisted(vararg handlers: String) =
+        IntentHandlers.systemHandlers(handlers.toList()) { it in systemPackages }
 
     @Test
-    fun `single system handler is whitelisted`() {
-        val packages = packagesFor("com.example.camera") {
-            fail("queryIntentActivities must not be needed when a real default resolves")
-        }
-
-        assertEquals(setOf("com.example.camera"), packages)
+    fun `the only system handler is whitelisted`() {
+        assertEquals(setOf("com.android.camera"), whitelisted("com.android.camera"))
     }
 
     @Test
-    fun `resolver sentinel falls back to every system handler`() {
-        val packages = packagesFor(IntentHandlers.RESOLVER) {
-            listOf("com.example.camera", "com.example.othercamera")
-        }
-
-        assertEquals(setOf("com.example.camera", "com.example.othercamera"), packages)
+    fun `every system handler is whitelisted when no default is set`() {
+        assertEquals(
+            setOf("com.android.camera", "com.android.camera2"),
+            whitelisted("com.android.camera", "com.android.camera2")
+        )
     }
 
     @Test
-    fun `resolver sentinel is never whitelisted itself`() {
-        val packages = packagesFor(IntentHandlers.RESOLVER) {
-            listOf(IntentHandlers.RESOLVER, "com.example.camera")
-        }
-
-        assertEquals(setOf("com.example.camera"), packages)
+    fun `a system handler survives a third-party handler set as the user default`() {
+        assertEquals(
+            setOf("com.android.camera"),
+            whitelisted("com.owner.cam", "com.android.camera")
+        )
     }
 
     @Test
-    fun `installed third-party handler does not whitelist itself`() {
-        val packages = packagesFor(IntentHandlers.RESOLVER) {
-            listOf("com.example.camera", "com.owner.sideloaded")
-        }
-
-        assertEquals(setOf("com.example.camera"), packages)
-    }
-
-    @Test
-    fun `third-party package set as the default is not whitelisted`() {
-        val packages = packagesFor("com.owner.sideloaded") { emptyList() }
-
-        assertEquals(emptySet<String>(), packages)
+    fun `a third-party handler alone whitelists nothing`() {
+        assertEquals(emptySet<String>(), whitelisted("com.owner.cam"))
     }
 
     @Test
     fun `no handler installed resolves to nothing`() {
-        val packages = packagesFor(null) { emptyList() }
-
-        assertEquals(emptySet<String>(), packages)
+        assertEquals(emptySet<String>(), whitelisted())
     }
-
-    private fun fail(message: String): Nothing = throw AssertionError(message)
 }

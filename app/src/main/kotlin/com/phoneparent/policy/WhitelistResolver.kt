@@ -63,21 +63,12 @@ class AndroidWhitelistResolver(
     }
 
     private fun resolveByIntent(intent: Intent): Set<String> = try {
-        val default = packageManager
-            .resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)
-            ?.activityInfo
-            ?.packageName
-        IntentHandlers.packagesFor(
-            defaultPackage = default,
-            handlers = {
-                packageManager
-                    .queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY)
-                    .mapNotNull { it.activityInfo?.packageName }
-            },
-            isSystem = ::isSystemPackage
-        )
+        val handlers = packageManager
+            .queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY)
+            .mapNotNull { it.activityInfo?.packageName }
+        IntentHandlers.systemHandlers(handlers, ::isSystemPackage)
     } catch (e: Exception) {
-        Log.w(TAG, "resolveActivity failed for $intent", e)
+        Log.w(TAG, "queryIntentActivities failed for $intent", e)
         emptySet()
     }
 
@@ -94,31 +85,16 @@ class AndroidWhitelistResolver(
 }
 
 /**
- * Turns the outcome of an intent lookup into whitelist packages, with no Android dependency so
+ * Turns the handlers of a category intent into whitelist packages, with no Android dependency so
  * it can be exercised directly by unit tests.
  *
- * `PackageManager.resolveActivity` returns the activity *resolver* (package name [RESOLVER]),
- * not null, when several activities match and the user has set no default. That sentinel is not
- * a real handler: in that case every matching handler for the category is considered instead.
- *
- * Only system/updated-system handlers survive: otherwise the owner — the adversary — could
- * whitelist an app permanently and without a log entry just by installing something that
- * declares the same intent filter. A third-party handler stays reachable through a time-boxed
- * grant or the configured whitelist.
+ * Only system/updated-system handlers are whitelisted, and which package the user picked as the
+ * default is never consulted: otherwise the owner — the adversary — could whitelist an app
+ * permanently and without a log entry by installing one that declares the same intent filter, or
+ * empty out a never-blocked category by making a third-party app its default. A third-party
+ * handler stays reachable through a time-boxed grant or the configured whitelist.
  */
 object IntentHandlers {
-    const val RESOLVER = "android"
-
-    fun packagesFor(
-        defaultPackage: String?,
-        handlers: () -> List<String>,
-        isSystem: (String) -> Boolean
-    ): Set<String> {
-        val candidates = when {
-            defaultPackage == null -> emptyList()
-            defaultPackage != RESOLVER -> listOf(defaultPackage)
-            else -> handlers().filter { it != RESOLVER }
-        }
-        return candidates.filterTo(mutableSetOf(), isSystem)
-    }
+    fun systemHandlers(handlers: List<String>, isSystem: (String) -> Boolean): Set<String> =
+        handlers.filterTo(mutableSetOf(), isSystem)
 }
