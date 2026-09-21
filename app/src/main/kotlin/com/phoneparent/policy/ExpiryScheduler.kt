@@ -16,11 +16,6 @@ import java.time.Instant
 interface ExpiryScheduler {
     fun arm(batchId: String, expiresAt: Instant)
     fun cancel(batchId: String)
-
-    /** Arms a one-shot wake-up at [at] that re-runs reconciliation, used when a pass could not
-     *  complete (e.g. the whitelist was unresolvable) so the retry is bounded rather than
-     *  waiting for an unrelated trigger. */
-    fun armRetry(at: Instant)
 }
 
 class AlarmManagerExpiryScheduler(
@@ -43,25 +38,6 @@ class AlarmManagerExpiryScheduler(
         alarmManager.cancel(pendingIntentFor(batchId))
     }
 
-    override fun armRetry(at: Instant) {
-        alarmManager.setExactAndAllowWhileIdle(
-            AlarmManager.RTC_WAKEUP,
-            at.toEpochMilli(),
-            retryPendingIntent()
-        )
-    }
-
-    private fun retryPendingIntent(): PendingIntent {
-        val intent = Intent(context, com.phoneparent.receivers.ExpiryReceiver::class.java)
-            .setAction(com.phoneparent.receivers.ExpiryReceiver.ACTION_RETRY)
-        return PendingIntent.getBroadcast(
-            context,
-            RETRY_REQUEST_CODE,
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-    }
-
     private fun pendingIntentFor(batchId: String): PendingIntent {
         val intent = Intent(context, com.phoneparent.receivers.ExpiryReceiver::class.java)
         return PendingIntent.getBroadcast(
@@ -70,9 +46,5 @@ class AlarmManagerExpiryScheduler(
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-    }
-
-    private companion object {
-        const val RETRY_REQUEST_CODE = 0
     }
 }

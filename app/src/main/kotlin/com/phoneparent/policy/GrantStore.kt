@@ -11,8 +11,8 @@ class PolicyStoreCorruptException(message: String, cause: Throwable? = null) : E
  * them off the main thread themselves (see PolicyEngine's executor).
  *
  * Must throw [PolicyStoreCorruptException] rather than crash or return a wrong answer when the
- * store can't be trusted, so PolicyEngine can fail shut to the static whitelist instead of
- * failing open.
+ * store can't be trusted, so PolicyEngine can fail shut to the stored never-blocked list
+ * instead of failing open.
  */
 interface GrantStore {
     /** All rows with status ACTIVE, regardless of whether expiresAt has passed (caller decides). */

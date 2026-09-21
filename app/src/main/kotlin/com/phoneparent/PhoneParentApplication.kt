@@ -5,11 +5,10 @@ import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
 import android.util.Log
 import com.phoneparent.data.PolicyDatabase
-import com.phoneparent.data.RoomConfiguredWhitelistStore
 import com.phoneparent.data.RoomGrantStore
+import com.phoneparent.data.RoomPolicySetupStore
 import com.phoneparent.policy.AlarmManagerExpiryScheduler
 import com.phoneparent.policy.AndroidPackageEnumerator
-import com.phoneparent.policy.AndroidWhitelistResolver
 import com.phoneparent.policy.DevicePolicySuspendController
 import com.phoneparent.policy.PolicyEngine
 import java.util.concurrent.ExecutorService
@@ -37,8 +36,7 @@ class PhoneParentApplication : Application() {
 
         policyEngine = PolicyEngine(
             packageEnumerator = AndroidPackageEnumerator(packageManager),
-            whitelistResolver = AndroidWhitelistResolver(this),
-            configuredWhitelistStore = RoomConfiguredWhitelistStore(db.configuredWhitelistDao()),
+            setupStore = RoomPolicySetupStore(db.policySetupDao()),
             grantStore = RoomGrantStore(db.grantDao()),
             suspendController = DevicePolicySuspendController(devicePolicyManager, adminComponent),
             expiryScheduler = AlarmManagerExpiryScheduler(this),

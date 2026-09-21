@@ -57,10 +57,11 @@ Jailbreaking is not realistic on current iPhones. The legitimate route is **Supe
 │ ContactGate: NotificationListener + DND priority senders     │
 │   ("keep the line open for X")                               │
 │ Expiry: AlarmManager/WorkManager re-suspends on grant end    │
-│ Offline fallback: static whitelist (phone, SMS, maps, bank)  │
+│ Offline fallback: the stored never-blocked list              │
 └──────────────────────────────────────────────────────────────┘
 ```
-- **Default whitelist** (never blocked): dialer, SMS, camera, maps, banking/2FA, Settings (restricted), the app itself.
+- **Never-blocked list**: an explicit list the user confirms at first-run setup and that is then stored — the single source of truth, never re-derived from device defaults (so changing a default app can't whitelist it). Setup prefills it once from the device (dialer, SMS, camera, maps, Settings, the app itself; banking/2FA added by hand). The dialer, Settings, and the app itself are pinned: setup refuses to finish without them and they can never be removed.
+- **Mode, chosen at setup**: *commitment* — the list is fixed after setup (nothing can be added mid-session; the anti-temptation device); or *AI-steered flexible* — the agent manages the same list dynamically from the user's stated goals/mindset (negotiated additions, re-blocks on behavioural drift). Today flexible only stores the mode and goals and behaves like commitment; its dynamic behaviour lands with the agent (phase 4) and monitoring below.
 - **Everything else** is suspended until the agent grants it. Grants are always time-boxed and logged.
 - **Agent persona and memory**: a system prompt with your goals, plus a local log of grants and claims, sent as context on every request.
 - **API key**: stored in EncryptedSharedPreferences; later behind a small proxy if shared with others.
@@ -68,6 +69,8 @@ Jailbreaking is not realistic on current iPhones. The legitimate route is **Supe
 
 ### Future idea (deferred past MVP): real-time behavioral interrupt
 Beyond the "sparing, on-demand" screen watching described in the appendix, the agent could run continuous local screen-state monitoring and **interrupt on a rule trigger** — e.g. detect sustained scrolling and cut it off — independent of anything argued in chat. This is a stronger defense against failure mode #3 (talking myself into it) than conversational memory alone, because it doesn't require winning an argument with yourself. Deliberately **not** in the MVP: continuous local inference has real battery/perf cost, and rule-triggered kills risk false positives on legitimate scrolling. Revisit after phases 1-4 prove out the foundation.
+
+**Chosen approach (for flexible mode's re-block, not yet built): hybrid.** An always-on, on-device accessibility interaction signal (scrolling vs. composing) is the primary check; only ambiguous passive dwell escalates to an occasional screenshot + vision check, at roughly a 2-minute cadence.
 
 ## Build phases (project at `~/Documents/ai/phone-parent/`)
 You can start **now without a phone**: the Android Emulator supports `dpm set-device-owner`.

@@ -100,16 +100,16 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Banking / 2FA whitelist"
+            android:text="Never-blocked list"
             android:textSize="16sp"
             android:textStyle="bold"
             android:layout_marginBottom="8dp" />
 
         <EditText
-            android:id="@+id/etWhitelistPackage"
+            android:id="@+id/etNeverBlockedPackage"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:hint="Package to whitelist (e.g. com.example.bank)"
+            android:hint="Package to add or remove (e.g. com.example.bank)"
             android:inputType="text"
             android:layout_marginBottom="8dp" />
 
@@ -120,14 +120,14 @@
             android:layout_marginBottom="8dp">
 
             <Button
-                android:id="@+id/btnWhitelistAdd"
+                android:id="@+id/btnNeverBlockedAdd"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="Add"
                 android:layout_marginEnd="8dp" />
 
             <Button
-                android:id="@+id/btnWhitelistRemove"
+                android:id="@+id/btnNeverBlockedRemove"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="Remove" />
@@ -135,7 +135,7 @@
         </LinearLayout>
 
         <TextView
-            android:id="@+id/tvConfiguredWhitelist"
+            android:id="@+id/tvNeverBlocked"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginBottom="24dp" />
