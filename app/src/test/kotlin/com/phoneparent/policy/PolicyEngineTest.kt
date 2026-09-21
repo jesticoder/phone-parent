@@ -2,6 +2,7 @@ package com.phoneparent.policy
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -10,33 +11,50 @@ import java.time.Instant
 
 class PolicyEngineTest {
 
-    private val launchable = setOf("com.example.dialer", "com.example.a", "com.example.b")
+    private val launchable = setOf(
+        "com.phoneparent", "com.example.dialer", "com.android.settings",
+        "com.example.bank", "com.example.a", "com.example.b"
+    )
     private val clock = MutableClock(Instant.parse("2026-01-01T00:00:00Z"))
 
     private lateinit var suspendController: FakeSuspendController
     private lateinit var grantStore: FakeGrantStore
     private lateinit var expiryScheduler: FakeExpiryScheduler
-    private lateinit var configuredWhitelistStore: FakeConfiguredWhitelistStore
-    private lateinit var whitelistResolver: FakeWhitelistResolver
+    private lateinit var setupStore: FakePolicySetupStore
+    private lateinit var errors: MutableList<String>
     private lateinit var engine: PolicyEngine
+
+    private fun setup(mode: OperatingMode = OperatingMode.COMMITMENT) = PolicySetup(
+        mode = mode,
+        goals = if (mode == OperatingMode.FLEXIBLE) "less scrolling" else null,
+        entries = setOf(
+            NeverBlockedEntry("com.phoneparent", pinned = true),
+            NeverBlockedEntry("com.example.dialer", pinned = true),
+            NeverBlockedEntry("com.android.settings", pinned = true),
+            NeverBlockedEntry("com.example.bank", pinned = false)
+        ),
+        completedAt = clock.now
+    )
 
     @Before
     fun setUp() {
         suspendController = FakeSuspendController()
         grantStore = FakeGrantStore()
         expiryScheduler = FakeExpiryScheduler()
-        configuredWhitelistStore = FakeConfiguredWhitelistStore()
-        whitelistResolver = FakeWhitelistResolver(setOf("com.example.dialer"))
-        engine = PolicyEngine(
-            packageEnumerator = FakePackageEnumerator(launchable),
-            whitelistResolver = whitelistResolver,
-            configuredWhitelistStore = configuredWhitelistStore,
-            grantStore = grantStore,
-            suspendController = suspendController,
-            expiryScheduler = expiryScheduler,
-            clock = clock::get
-        )
+        setupStore = FakePolicySetupStore(setup())
+        errors = mutableListOf()
+        engine = engineWith(setupStore)
     }
+
+    private fun engineWith(store: PolicySetupStore) = PolicyEngine(
+        packageEnumerator = FakePackageEnumerator(launchable),
+        setupStore = store,
+        grantStore = grantStore,
+        suspendController = suspendController,
+        expiryScheduler = expiryScheduler,
+        clock = clock::get,
+        onError = { message, _ -> errors += message }
+    )
 
     @Test
     fun `app with no grant stays suspended after reconcile`() {
@@ -47,10 +65,119 @@ class PolicyEngineTest {
     }
 
     @Test
-    fun `whitelisted app is never suspended`() {
+    fun `every stored never-blocked app is left unsuspended`() {
         engine.reconcile()
 
-        assertFalse("com.example.dialer" in suspendController.suspended)
+        assertEquals(setOf("com.example.a", "com.example.b"), suspendController.suspended)
+    }
+
+    @Test
+    fun `the stored list is the whole truth, with no device default consulted`() {
+        // Phase-6 bypass regression: under derivation, making a third-party app the default
+        // dialer/SMS/camera whitelisted it. The engine has no device lookup to be fooled: an
+        // app not on the stored list is suspended whatever it claims to handle.
+        engine.reconcile()
+
+        assertTrue("com.example.a" in suspendController.suspended)
+    }
+
+    @Test
+    fun `before setup, reconcile suspends nothing rather than enforcing an empty list`() {
+        val engine = engineWith(FakePolicySetupStore(setup = null))
+
+        engine.reconcile()
+
+        assertEquals(emptySet<String>(), suspendController.suspended)
+        assertFalse(engine.isSetUp())
+    }
+
+    @Test
+    fun `completing setup stores it and enforces the list`() {
+        val store = FakePolicySetupStore(setup = null)
+        val engine = engineWith(store)
+
+        engine.completeSetup(setup())
+
+        assertTrue(engine.isSetUp())
+        assertEquals(setOf("com.example.a", "com.example.b"), suspendController.suspended)
+    }
+
+    @Test
+    fun `setup cannot be completed twice`() {
+        assertThrows(ListEditRefusedException::class.java) {
+            engine.completeSetup(setup(OperatingMode.FLEXIBLE))
+        }
+        assertEquals(OperatingMode.COMMITMENT, engine.setupSnapshot()?.mode)
+    }
+
+    @Test
+    fun `a grant before setup is refused`() {
+        val engine = engineWith(FakePolicySetupStore(setup = null))
+
+        assertThrows(IllegalStateException::class.java) {
+            engine.grant(setOf("com.example.a"), Duration.ofMinutes(5), "testing")
+        }
+    }
+
+    @Test
+    fun `adding to the list is refused in commitment mode`() {
+        assertThrows(ListEditRefusedException::class.java) { engine.addNeverBlocked("com.example.a") }
+
+        engine.reconcile()
+        assertTrue("com.example.a" in suspendController.suspended)
+    }
+
+    @Test
+    fun `adding to the list is refused in flexible mode until the agent manages it`() {
+        val engine = engineWith(FakePolicySetupStore(setup(OperatingMode.FLEXIBLE)))
+
+        assertThrows(ListEditRefusedException::class.java) { engine.addNeverBlocked("com.example.a") }
+    }
+
+    @Test
+    fun `adding a package already on the list is a no-op, not a refusal`() {
+        engine.addNeverBlocked("com.example.bank")
+
+        assertTrue("com.example.bank" in engine.setupSnapshot()!!.neverBlocked)
+    }
+
+    @Test
+    fun `removing an unpinned entry is allowed and re-suspends it`() {
+        engine.reconcile()
+        assertFalse("com.example.bank" in suspendController.suspended)
+
+        engine.removeNeverBlocked("com.example.bank")
+
+        assertTrue("com.example.bank" in suspendController.suspended)
+        assertFalse("com.example.bank" in engine.setupSnapshot()!!.neverBlocked)
+    }
+
+    @Test
+    fun `pinned dialer, Settings, and self can never be removed`() {
+        for (pinned in listOf("com.phoneparent", "com.example.dialer", "com.android.settings")) {
+            assertThrows(ListEditRefusedException::class.java) { engine.removeNeverBlocked(pinned) }
+        }
+
+        engine.reconcile()
+        assertEquals(setOf("com.example.a", "com.example.b"), suspendController.suspended)
+    }
+
+    @Test
+    fun `the store keeps a pinned entry even if a caller skips the gate`() {
+        setupStore.removeEntry("com.android.settings")
+
+        assertTrue("com.android.settings" in setupStore.load()!!.neverBlocked)
+    }
+
+    @Test
+    fun `flexible mode behaves exactly like commitment at runtime`() {
+        engine.reconcile()
+        val commitment = suspendController.suspended.toSet()
+
+        suspendController = FakeSuspendController()
+        engineWith(FakePolicySetupStore(setup(OperatingMode.FLEXIBLE))).reconcile()
+
+        assertEquals(commitment, suspendController.suspended)
     }
 
     @Test
@@ -81,61 +208,47 @@ class PolicyEngineTest {
     }
 
     @Test
-    fun `an expiry is never consumed without re-suspending, even if the whitelist is unresolvable`() {
-        val resolver = FakeWhitelistResolver(setOf("com.example.dialer"))
-        val errors = mutableListOf<String>()
-        val engine = PolicyEngine(
-            packageEnumerator = FakePackageEnumerator(launchable),
-            whitelistResolver = resolver,
-            configuredWhitelistStore = configuredWhitelistStore,
-            grantStore = grantStore,
-            suspendController = suspendController,
-            expiryScheduler = expiryScheduler,
-            clock = clock::get,
-            onError = { message, _ -> errors += message }
-        )
+    fun `an expiry is never consumed without re-suspending, even if the stored list is unreadable`() {
         val batchId = engine.grant(setOf("com.example.a"), Duration.ofMinutes(1), "testing")
         assertFalse("com.example.a" in suspendController.suspended)
 
-        // The alarm fires, and the whitelist happens to be unresolvable on this pass.
         clock.now = clock.now.plus(Duration.ofMinutes(1).plusSeconds(1))
-        resolver.throwOnResolve = true
-        engine.reconcile()
-
-        assertTrue(
-            "a consumed expiry must re-suspend its packages even when the pass can't complete",
-            "com.example.a" in suspendController.suspended
-        )
-        assertEquals(GrantStatus.EXPIRED, grantStore.statusOf(batchId))
-        assertEquals(1, errors.size)
-        assertEquals(
-            "an aborted pass must arm a bounded retry rather than wait for an unrelated trigger",
-            clock.now.plus(Duration.ofMinutes(5)),
-            expiryScheduler.retryAt
-        )
-
-        // The retry converges to the same state a successful pass would have reached.
-        resolver.throwOnResolve = false
+        setupStore.throwOnLoad = true
         engine.reconcile()
 
         assertTrue("com.example.a" in suspendController.suspended)
-        assertTrue("com.example.b" in suspendController.suspended)
+        assertEquals(GrantStatus.EXPIRED, grantStore.statusOf(batchId))
+        assertEquals(1, errors.size)
+    }
+
+    @Test
+    fun `an unreadable stored list leaves the applied policy alone instead of deciding from nothing`() {
+        engine.reconcile()
+        val applied = suspendController.suspended.toSet()
+
+        setupStore.throwOnLoad = true
+        engine.reconcile()
+
+        assertEquals(applied, suspendController.suspended)
         assertFalse("com.example.dialer" in suspendController.suspended)
     }
 
     @Test
-    fun `a revoked package is suspended even when whitelist resolution throws`() {
+    fun `an unreadable store is reported as such, never as not set up`() {
+        setupStore.throwOnLoad = true
+
+        assertThrows(PolicyStoreCorruptException::class.java) { engine.isSetUp() }
+    }
+
+    @Test
+    fun `a revoked package is suspended even when the stored list is unreadable`() {
         val batchId = engine.grant(setOf("com.example.a"), Duration.ofMinutes(30), "testing")
         assertFalse("com.example.a" in suspendController.suspended)
 
-        whitelistResolver.throwOnResolve = true
+        setupStore.throwOnLoad = true
         engine.revoke(batchId)
 
-        assertTrue(
-            "a revoked package must not stay launchable while the retry is pending",
-            "com.example.a" in suspendController.suspended
-        )
-        assertEquals(clock.now.plus(Duration.ofMinutes(5)), expiryScheduler.retryAt)
+        assertTrue("com.example.a" in suspendController.suspended)
     }
 
     @Test
@@ -143,29 +256,9 @@ class PolicyEngineTest {
         val batchId = engine.grant(setOf("com.example.a"), Duration.ofMinutes(30), "revoked")
         engine.grant(setOf("com.example.a"), Duration.ofMinutes(30), "still live")
 
-        whitelistResolver.throwOnResolve = true
         engine.revoke(batchId)
 
         assertFalse("com.example.a" in suspendController.suspended)
-    }
-
-    @Test
-    fun `a configured whitelist read that throws after rows were consumed still suspends them`() {
-        val batchId = engine.grant(setOf("com.example.a"), Duration.ofMinutes(1), "testing")
-        assertFalse("com.example.a" in suspendController.suspended)
-
-        // The grant's alarm fires, and both the configured whitelist and the dynamic whitelist
-        // fail on the same pass — the expiry has already been consumed by then.
-        clock.now = clock.now.plus(Duration.ofMinutes(1).plusSeconds(1))
-        configuredWhitelistStore.throwOnGet = true
-        whitelistResolver.throwOnResolve = true
-        engine.reconcile()
-
-        assertTrue(
-            "a consumed expiry must still re-suspend when the configured whitelist is unreadable",
-            "com.example.a" in suspendController.suspended
-        )
-        assertEquals(GrantStatus.EXPIRED, grantStore.statusOf(batchId))
     }
 
     @Test
@@ -227,93 +320,14 @@ class PolicyEngineTest {
     }
 
     @Test
-    fun `a configured (banking) package is not suspended, and is re-suspended once removed`() {
-        engine.reconcile()
-        assertTrue("com.example.a" in suspendController.suspended)
-
-        engine.addConfiguredWhitelistPackage("com.example.a")
-
-        assertFalse("com.example.a" in suspendController.suspended)
-        assertEquals(setOf("com.example.a"), engine.configuredWhitelistSnapshot())
-
-        engine.removeConfiguredWhitelistPackage("com.example.a")
-
-        assertTrue("com.example.a" in suspendController.suspended)
-        assertEquals(emptySet<String>(), engine.configuredWhitelistSnapshot())
-    }
-
-    @Test
-    fun `corrupt policy store falls back to whitelist only, failing shut`() {
+    fun `corrupt grant store falls back to the stored list only, failing shut`() {
         grantStore.throwOnRead = true
 
         engine.reconcile()
 
         assertFalse("com.example.dialer" in suspendController.suspended)
+        assertFalse("com.example.bank" in suspendController.suspended)
         assertTrue("com.example.a" in suspendController.suspended)
         assertTrue("com.example.b" in suspendController.suspended)
-    }
-
-    @Test
-    fun `corrupt configured whitelist store also fails shut rather than throwing`() {
-        val configuredWhitelistStore = FakeConfiguredWhitelistStore(throwOnGet = true)
-        val corruptEngine = PolicyEngine(
-            packageEnumerator = FakePackageEnumerator(launchable),
-            whitelistResolver = FakeWhitelistResolver(setOf("com.example.dialer")),
-            configuredWhitelistStore = configuredWhitelistStore,
-            grantStore = grantStore,
-            suspendController = suspendController,
-            expiryScheduler = expiryScheduler,
-            clock = clock::get
-        )
-
-        corruptEngine.reconcile()
-
-        assertFalse("com.example.dialer" in suspendController.suspended)
-        assertTrue("com.example.a" in suspendController.suspended)
-    }
-
-    @Test
-    fun `an unresolvable whitelist aborts reconcile instead of suspending from a partial one`() {
-        val resolver = FakeWhitelistResolver(setOf("com.example.dialer"), throwOnResolve = true)
-        val errors = mutableListOf<String>()
-        val failing = PolicyEngine(
-            packageEnumerator = FakePackageEnumerator(launchable),
-            whitelistResolver = resolver,
-            configuredWhitelistStore = configuredWhitelistStore,
-            grantStore = grantStore,
-            suspendController = suspendController,
-            expiryScheduler = expiryScheduler,
-            clock = clock::get,
-            onError = { message, _ -> errors += message }
-        )
-
-        failing.reconcile()
-
-        assertEquals(emptySet<String>(), suspendController.suspended)
-        assertEquals(1, errors.size)
-        assertEquals(clock.now.plus(Duration.ofMinutes(5)), expiryScheduler.retryAt)
-
-        resolver.throwOnResolve = false
-        failing.reconcile()
-
-        assertTrue("com.example.a" in suspendController.suspended)
-        assertFalse("com.example.dialer" in suspendController.suspended)
-    }
-
-    @Test
-    fun `a whitelist that resolves to nothing without throwing still applies default-deny`() {
-        val empty = PolicyEngine(
-            packageEnumerator = FakePackageEnumerator(launchable),
-            whitelistResolver = FakeWhitelistResolver(emptySet()),
-            configuredWhitelistStore = configuredWhitelistStore,
-            grantStore = grantStore,
-            suspendController = suspendController,
-            expiryScheduler = expiryScheduler,
-            clock = clock::get
-        )
-
-        empty.reconcile()
-
-        assertEquals(launchable, suspendController.suspended)
     }
 }

@@ -55,23 +55,23 @@ adb shell 'while [[ -z $(getprop sys.boot_completed) ]]; do sleep 1; done'
 `-gpu host` exactly; no env vars, AVD edits, or SDK changes needed. Boot takes ~15-30s.
 Shut down with `adb emu kill` when done.
 
-## PolicyEngine (phase 2)
+## PolicyEngine and the stored never-blocked list
 
 - **Model**: `PolicyEngine` (`app/src/main/kotlin/com/phoneparent/policy/PolicyEngine.kt`)
-  owns default-deny. Every launchable package (`PackageEnumerator`) is suspended unless it's in
-  the whitelist or has a live grant. The whitelist is dynamic (`WhitelistResolver`: dialer via
-  `TelecomManager`, SMS via `Telephony.Sms.getDefaultSmsPackage`, camera/maps/Settings via intent
-  resolution, this app via `packageName`) plus a `ConfiguredWhitelistStore` for categories with no
-  default-app API to resolve against (currently banking/2FA — explicit user-entered package
-  names, not a guessed constant). The intent-resolved categories (camera/maps/Settings) whitelist
-  **every system or updated-system handler** of the category intent and never consult
-  `resolveActivity` or the user's chosen default — do not "simplify" either half away: without the
-  system filter the owner permanently whitelists any app, with no grant and no log entry, just by
-  installing one that declares the same intent filter; and honouring a default would let a
-  third-party default empty the category and suspend the real system handler. The role-based dialer/SMS lookups deliberately keep no
-  such filter (a third-party dialer/SMS app must still work); closing that bypass is phase 6. The actual default-deny decision is a pure function,
-  `PolicyDecider.decide()`, with no Android dependency — that's what the JUnit tests exercise
-  directly.
+  owns default-deny. Every launchable package (`PackageEnumerator`) is suspended unless it's on
+  the stored never-blocked list (`PolicySetup`, via `PolicySetupStore`) or has a live grant. The
+  decision itself is the pure `PolicyDecider.decide()`, which the JUnit tests exercise directly.
+- **No runtime derivation**: the list is stored, never re-resolved from device defaults. The
+  device is interrogated (default dialer/SMS, camera/maps/Settings intent handlers) exactly
+  once, by `AndroidDefaultsDeriver`, to prefill first-run setup (`SetupActivity` +
+  `SetupBootstrap`). Don't reintroduce a runtime resolver: it would bring back the phase-2
+  derivation defects and the "make an app the default to whitelist it" bypass.
+- **Never-brick invariants**: `SetupBootstrap` refuses setup without a dialer or Settings; the
+  dialer, Settings, and this app are stored `pinned` and can never be removed (`ListEditGate`,
+  and the DAO's delete skips pinned rows). Before setup completes, reconcile enforces nothing.
+- **Modes**: `OperatingMode.COMMITMENT` (list fixed after setup) or `FLEXIBLE` (stores the
+  user's goals for the later agent phase). Both refuse additions after setup for now; removing
+  an unpinned entry is always allowed since it only makes the policy stricter.
 - **Persistence**: Room (`app/src/main/kotlin/com/phoneparent/data/`), not DataStore — grants are
   structured relational records (package, window, reason, status) that need querying by status
   and expiry, which fits Room's model better than a key-value/proto store. One `grants` table
@@ -89,27 +89,21 @@ Shut down with `adb emu kill` when done.
   regardless of whether its alarm ever fired.
 - **Reconciliation**: `PolicyEngine.reconcile()` is the single place that makes actual suspend
   state match the persisted policy; it's idempotent and called from grant/revoke/expiry/boot/app
-  start. Two halves fail independently: re-suspending packages whose access just ended (expired
-  or revoked) needs no whitelist, so it always runs first and is immune to a store or whitelist
-  failure — access must never outlive its window. Deciding what stays *allowed* does need the
-  whitelist: if the Room store throws, that half fails shut to the dynamic whitelist only (no
-  grants, no configured whitelist honored); if whitelist resolution itself throws, that half is
-  skipped entirely, the previously applied policy is left in place, and a bounded retry alarm is
-  armed rather than waiting for an unrelated trigger. See the KDoc on `reconcile()` for the exact
-  breakdown.
+  start/setup. Re-suspending packages whose access just ended runs first and needs only the
+  grant rows. An unreadable grant store fails shut to the stored list; an unreadable setup store
+  leaves the applied policy in place. See the KDoc on `reconcile()`.
 - **Package visibility**: the manifest declares `QUERY_ALL_PACKAGES`. Without it, Android 11+
   package-visibility filtering hides most installed apps from `PackageManager` even though this
   app is Device Owner (confirmed empirically — `queryIntentActivities`/`resolveActivity` came
   back filtered, `AppsFilter: ... BLOCKED` in logcat) — seeing every app is this app's whole job,
   so the broad grant is the correct fit here, not a `<queries>` workaround.
-- **Tests**: `app/src/test/kotlin/com/phoneparent/policy/` — plain JUnit (no device) using
-  in-memory fakes in `Fakes.kt` for every Android-facing seam
-  (`PackageEnumerator`, `WhitelistResolver`, `SuspendController`, `GrantStore`,
-  `ConfiguredWhitelistStore`, `ExpiryScheduler`) plus a `MutableClock` to move time without
-  sleeping. The one exception is `AndroidWhitelistResolverTest`, which runs under Robolectric
-  because the intent-resolution rules above are `PackageManager` behaviour and a fake predicate
-  would assert nothing. Run with `./gradlew testDebugUnitTest`. CI (`.github/workflows/ci.yml`) runs this and
-  `assembleDebug` on every PR; it does not run the emulator.
+- **Tests**: `app/src/test/kotlin/com/phoneparent/` — plain JUnit (no device) with in-memory
+  fakes in `policy/Fakes.kt` for every Android-facing seam plus a `MutableClock`. Robolectric only
+  where the behaviour is framework behaviour: `AndroidDefaultsDeriverTest` (`PackageManager`
+  intent resolution) and `data/RoomPolicySetupStoreTest` (real Room schema, pinned-row deletes,
+  and the v1->v2 migration). Run with `./gradlew testDebugUnitTest`. CI
+  (`.github/workflows/ci.yml`) runs this and `assembleDebug` on every PR; it does not run the
+  emulator.
 
 ## Maintaining this file
 

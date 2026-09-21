@@ -9,33 +9,30 @@ class FakePackageEnumerator(private val launchable: Set<String>) : PackageEnumer
     override fun launchablePackages(): Set<String> = launchable
 }
 
-class FakeWhitelistResolver(
-    private val whitelist: Set<String>,
-    var throwOnResolve: Boolean = false
-) : WhitelistResolver {
-    override fun resolve(): Set<String> {
-        if (throwOnResolve) throw WhitelistUnresolvableException("fake whitelist unresolvable")
-        return whitelist
-    }
-}
-
-class FakeConfiguredWhitelistStore(
-    initial: Set<String> = emptySet(),
-    var throwOnGet: Boolean = false
-) : ConfiguredWhitelistStore {
-    private val entries = initial.toMutableSet()
-
-    override fun get(): Set<String> {
-        if (throwOnGet) throw PolicyStoreCorruptException("fake configured whitelist corrupted")
-        return entries.toSet()
+/** In-memory [PolicySetupStore]. Set [throwOnLoad] to simulate an unreadable store. */
+class FakePolicySetupStore(
+    private var setup: PolicySetup? = null,
+    var throwOnLoad: Boolean = false
+) : PolicySetupStore {
+    override fun load(): PolicySetup? {
+        if (throwOnLoad) throw PolicyStoreCorruptException("fake setup store corrupted")
+        return setup
     }
 
-    override fun add(packageName: String) {
-        entries += packageName
+    override fun save(setup: PolicySetup) {
+        check(this.setup == null) { "setup already saved" }
+        this.setup = setup
     }
 
-    override fun remove(packageName: String) {
-        entries -= packageName
+    override fun addEntry(packageName: String) {
+        val current = checkNotNull(setup)
+        setup = current.copy(entries = current.entries + NeverBlockedEntry(packageName, pinned = false))
+    }
+
+    /** Mirrors the Room DAO: only ever deletes an unpinned row. */
+    override fun removeEntry(packageName: String) {
+        val current = checkNotNull(setup)
+        setup = current.copy(entries = current.entries.filterNot { it.packageName == packageName && !it.pinned }.toSet())
     }
 }
 
@@ -96,12 +93,6 @@ class FakeSuspendController(initiallySuspended: Set<String> = emptySet()) : Susp
 class FakeExpiryScheduler : ExpiryScheduler {
     val armed = mutableMapOf<String, Instant>()
     val cancelled = mutableListOf<String>()
-    var retryAt: Instant? = null
-
-    override fun armRetry(at: Instant) {
-        retryAt = at
-    }
-
     override fun arm(batchId: String, expiresAt: Instant) {
         armed[batchId] = expiresAt
     }

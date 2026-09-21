@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="24dp">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="First-run setup"
+            android:textSize="22sp"
+            android:textStyle="bold"
+            android:layout_marginBottom="16dp" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Never-blocked apps. Everything else stays suspended unless granted. Pinned entries keep the phone usable and can never be removed."
+            android:layout_marginBottom="12dp" />
+
+        <TextView
+            android:id="@+id/tvSetupError"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textColor="#B00020"
+            android:visibility="gone"
+            android:layout_marginBottom="12dp" />
+
+        <LinearLayout
+            android:id="@+id/llPrefill"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:layout_marginBottom="12dp" />
+
+        <EditText
+            android:id="@+id/etExtraPackages"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:hint="Extra packages, comma-separated (e.g. banking/2FA)"
+            android:inputType="textMultiLine"
+            android:layout_marginBottom="24dp" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Mode"
+            android:textSize="16sp"
+            android:textStyle="bold"
+            android:layout_marginBottom="8dp" />
+
+        <RadioGroup
+            android:id="@+id/rgMode"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="8dp">
+
+            <RadioButton
+                android:id="@+id/rbCommitment"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Commitment: the list is fixed after setup" />
+
+            <RadioButton
+                android:id="@+id/rbFlexible"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Flexible: the agent steers the list by your goals (later phase)" />
+
+        </RadioGroup>
+
+        <EditText
+            android:id="@+id/etGoals"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:hint="Your goals and mindset (flexible mode)"
+            android:inputType="textMultiLine"
+            android:enabled="false"
+            android:layout_marginBottom="24dp" />
+
+        <Button
+            android:id="@+id/btnConfirmSetup"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Confirm and start"
+            android:enabled="false" />
+
+    </LinearLayout>
+
+</ScrollView>

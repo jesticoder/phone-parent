@@ -5,11 +5,12 @@ import java.time.Instant
 
 /**
  * Owns the whole policy: default-deny over every launchable package, time-boxed grants on top
- * of a whitelist, and expiry that re-suspends. All methods are blocking and expected to run off
- * the main thread (callers serialize through a single background executor — see
- * PhoneParentApplication) since grant/suspend operations must not interleave.
+ * of the stored never-blocked list ([PolicySetup]), and expiry that re-suspends. All methods
+ * are blocking and expected to run off the main thread (callers serialize through a single
+ * background executor — see PhoneParentApplication) since grant/suspend operations must not
+ * interleave.
  *
- * The one invariant everything else here serves: whatever [GrantStore] says is true right now
+ * The one invariant everything else here serves: whatever the stores say is true right now
  * must be made true of actual suspend state before this call returns. A crash between "decided"
  * and "applied" is recovered by the next [reconcile] call (app start, boot, or alarm fire)
  * re-deriving the same decision from persisted state — there is no separate transition log to
@@ -17,8 +18,7 @@ import java.time.Instant
  */
 class PolicyEngine(
     private val packageEnumerator: PackageEnumerator,
-    private val whitelistResolver: WhitelistResolver,
-    private val configuredWhitelistStore: ConfiguredWhitelistStore,
+    private val setupStore: PolicySetupStore,
     private val grantStore: GrantStore,
     private val suspendController: SuspendController,
     private val expiryScheduler: ExpiryScheduler,
@@ -30,56 +30,50 @@ class PolicyEngine(
 
     /**
      * Makes actual suspend state match policy: expires anything past its window, computes the
-     * default-deny decision, applies it, and re-arms alarms for everything still active. Safe
-     * to call repeatedly (app start, BOOT_COMPLETED, after grant/revoke, after an alarm fires).
+     * default-deny decision over the stored never-blocked list plus active grants, applies it,
+     * and re-arms alarms for everything still active. Safe to call repeatedly (app start,
+     * BOOT_COMPLETED, after grant/revoke/setup, after an alarm fires).
      *
-     * Fails shut: if the grant store or configured whitelist can't be read, this falls back to
-     * the dynamic whitelist only (no grants honored) rather than leaving the previous, possibly
-     * wrong, suspend state in place.
+     * Before first-run setup completes there is no list to enforce, so nothing beyond ending
+     * access is applied — suspending against an empty list would suspend the dialer.
      *
-     * The two halves fail independently. Re-suspending the packages whose access just ended —
-     * a grant that expired, or one [revoke] just ended early — needs no whitelist at all, since
-     * those packages are known exactly from the rows involved, so it always runs to completion
-     * first: access must never outlive its window while the product reports otherwise.
-     * Deciding what stays *allowed* does need the whitelist, and acting on a partial
-     * never-blocked set could suspend Settings and lock the owner out, so an unresolvable
-     * whitelist skips that half, leaves the rest of the applied policy alone, and arms a bounded
-     * retry so the full pass isn't deferred until some unrelated trigger.
+     * Re-suspending the packages whose access just ended (a grant that expired, or one [revoke]
+     * just ended early) needs nothing but the grant rows involved, so it always runs first:
+     * access must never outlive its window. If the grant store is unreadable, no grants are
+     * honoured (fail shut to the stored list). If the stored list itself is unreadable, the rest
+     * of the applied policy is left as it is rather than decided from nothing.
      */
     fun reconcile() = reconcile(emptySet())
 
     private fun reconcile(justRevoked: Set<String>) {
         val now = clock()
-        val state = consumeExpiries(now)
-        val stillGranted = state.activeGrants.map { it.packageName }.toSet()
-        suspendController.suspend(state.expiredPackages + (justRevoked - stillGranted))
+        val grants = consumeExpiries(now)
+        val stillGranted = grants.active.map { it.packageName }.toSet()
+        suspendController.suspend(grants.expiredPackages + (justRevoked - stillGranted))
 
-        val dynamicWhitelist = try {
-            whitelistResolver.resolve()
-        } catch (e: WhitelistUnresolvableException) {
-            expiryScheduler.armRetry(now.plus(RECONCILE_RETRY_DELAY))
-            onError("Whitelist unresolvable, expiries applied and retry armed", e)
+        val setup = try {
+            setupStore.load()
+        } catch (e: PolicyStoreCorruptException) {
+            onError("Never-blocked list unreadable, leaving applied policy in place", e)
             return
-        }
+        } ?: return
 
         val decision = PolicyDecider.decide(
             launchablePackages = packageEnumerator.launchablePackages(),
-            dynamicWhitelist = dynamicWhitelist,
-            configuredWhitelist = state.configuredWhitelist,
+            neverBlocked = setup.neverBlocked,
             activeGrantPackages = stillGranted
         )
 
         suspendController.suspend(decision.suspended)
         suspendController.unsuspend(decision.allowed)
 
-        state.activeGrants.groupBy({ it.batchId }, { it.expiresAt }).forEach { (batchId, expiries) ->
+        grants.active.groupBy({ it.batchId }, { it.expiresAt }).forEach { (batchId, expiries) ->
             expiryScheduler.arm(batchId, expiries.first())
         }
     }
 
     private class GrantState(
-        val configuredWhitelist: Set<String>,
-        val activeGrants: List<Grant>,
+        val active: List<Grant>,
         val expiredPackages: Set<String>
     )
 
@@ -87,8 +81,8 @@ class PolicyEngine(
         val grants = try {
             grantStore.activeGrants()
         } catch (e: PolicyStoreCorruptException) {
-            onError("Policy store unreadable, failing shut to static whitelist only", e)
-            return GrantState(emptySet(), emptyList(), emptySet())
+            onError("Policy store unreadable, failing shut to the stored list only", e)
+            return GrantState(emptyList(), emptySet())
         }
 
         val stillActive = grants.filter { it.isActiveAt(now) }
@@ -101,18 +95,59 @@ class PolicyEngine(
             expiryScheduler.cancel(batchId)
         }
 
-        val configuredWhitelist = try {
-            configuredWhitelistStore.get()
-        } catch (e: PolicyStoreCorruptException) {
-            onError("Configured whitelist unreadable, failing shut to dynamic whitelist only", e)
-            return GrantState(emptySet(), emptyList(), expiredPackages)
-        }
-
-        return GrantState(configuredWhitelist, stillActive, expiredPackages)
+        return GrantState(stillActive, expiredPackages)
     }
+
+    /** True once first-run setup has been completed and stored. Throws rather than reporting
+     *  "not set up" when the store is unreadable, so a corrupt store never re-opens setup. */
+    @Throws(PolicyStoreCorruptException::class)
+    fun isSetUp(): Boolean = setupStore.load() != null
+
+    /**
+     * Persists the result of first-run setup (built by [SetupBootstrap.finalize]) and enforces
+     * it. Setup happens once: a second call is refused, since re-running it would be a way
+     * around [OperatingMode.COMMITMENT].
+     */
+    fun completeSetup(setup: PolicySetup) {
+        if (setupStore.load() != null) throw ListEditRefusedException("Setup has already been completed")
+        setupStore.save(setup)
+        reconcile()
+    }
+
+    /** Adds [packageName] to the never-blocked list, if [ListEditGate] allows it. */
+    fun addNeverBlocked(packageName: String) {
+        require(packageName.isNotBlank()) { "package name must not be blank" }
+        val setup = requireSetup()
+        if (packageName in setup.neverBlocked) return
+        if (!ListEditGate.canAdd(setup)) {
+            throw ListEditRefusedException("The never-blocked list is fixed in ${setup.mode} mode")
+        }
+        setupStore.addEntry(packageName)
+        reconcile()
+    }
+
+    /** Removes an unpinned package from the never-blocked list; reconciliation re-suspends it. */
+    fun removeNeverBlocked(packageName: String) {
+        require(packageName.isNotBlank()) { "package name must not be blank" }
+        val setup = requireSetup()
+        if (!ListEditGate.canRemove(setup, packageName)) {
+            throw ListEditRefusedException("$packageName is pinned or not on the never-blocked list")
+        }
+        setupStore.removeEntry(packageName)
+        reconcile()
+    }
+
+    /** Read-only snapshot of the stored setup (mode, goals, list), or null before setup. Throws
+     *  on an unreadable store for the same reason as [isSetUp]. */
+    @Throws(PolicyStoreCorruptException::class)
+    fun setupSnapshot(): PolicySetup? = setupStore.load()
+
+    private fun requireSetup(): PolicySetup =
+        setupStore.load() ?: throw IllegalStateException("First-run setup has not been completed")
 
     /** Grants [packages] for [duration] with [reason] recorded, then reconciles suspend state. */
     fun grant(packages: Set<String>, duration: Duration, reason: String): String {
+        requireSetup()
         require(packages.isNotEmpty()) { "grant requires at least one package" }
         require(!duration.isNegative && !duration.isZero) { "grant duration must be positive" }
         val now = clock()
@@ -135,32 +170,6 @@ class PolicyEngine(
         reconcile(revokedPackages)
     }
 
-    /**
-     * Adds a package to the banking/2FA whitelist and reconciles so it stops being suspended.
-     * PLAN.md names banking/2FA as never-blocked, but there's no default-app API to resolve it
-     * against, so it's entered by hand (debug screen today, parent UI later).
-     */
-    fun addConfiguredWhitelistPackage(packageName: String) {
-        require(packageName.isNotBlank()) { "package name must not be blank" }
-        configuredWhitelistStore.add(packageName)
-        reconcile()
-    }
-
-    /** Removes a package from the banking/2FA whitelist; reconciliation re-suspends it. */
-    fun removeConfiguredWhitelistPackage(packageName: String) {
-        require(packageName.isNotBlank()) { "package name must not be blank" }
-        configuredWhitelistStore.remove(packageName)
-        reconcile()
-    }
-
-    /** Read-only snapshot of the configured whitelist, for display. */
-    fun configuredWhitelistSnapshot(): Set<String> = try {
-        configuredWhitelistStore.get()
-    } catch (e: PolicyStoreCorruptException) {
-        onError("Configured whitelist unreadable while reading snapshot", e)
-        emptySet()
-    }
-
     /** Read-only snapshot of grants active right now, for display (e.g. the debug screen). */
     fun activeGrantsSnapshot(): List<Grant> = try {
         val now = clock()
@@ -168,9 +177,5 @@ class PolicyEngine(
     } catch (e: PolicyStoreCorruptException) {
         onError("Policy store unreadable while reading grants snapshot", e)
         emptyList()
-    }
-
-    private companion object {
-        val RECONCILE_RETRY_DELAY: Duration = Duration.ofMinutes(5)
     }
 }

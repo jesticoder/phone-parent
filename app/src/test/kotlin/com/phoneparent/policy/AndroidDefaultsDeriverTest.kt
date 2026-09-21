@@ -12,9 +12,8 @@ import android.provider.MediaStore
 import android.provider.Settings
 import android.provider.Telephony
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
-import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -26,29 +25,29 @@ import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
 
 /**
- * Exercises the real framework lookups behind the whitelist: the `PackageManager` queries for
- * the intent-resolved categories (camera, maps, Settings) and the role lookups for dialer/SMS,
- * against Robolectric's package manager.
+ * Exercises the real framework lookups behind the one-time setup prefill: the `PackageManager`
+ * queries for the intent-resolved categories (camera, maps, Settings) and the role lookups for
+ * dialer/SMS, against Robolectric's package manager.
  */
 @RunWith(RobolectricTestRunner::class)
-class AndroidWhitelistResolverTest {
+class AndroidDefaultsDeriverTest {
 
     private val cameraIntent = Intent(MediaStore.ACTION_IMAGE_CAPTURE)
 
     private lateinit var context: Context
-    private lateinit var resolver: AndroidWhitelistResolver
+    private lateinit var deriver: AndroidDefaultsDeriver
 
     @Before
     fun setUp() {
         context = RuntimeEnvironment.getApplication()
-        resolver = AndroidWhitelistResolver(context)
+        deriver = AndroidDefaultsDeriver(context)
     }
 
     @Test
-    fun `a system handler is whitelisted`() {
+    fun `a system handler is suggested`() {
         installHandler(cameraIntent, "com.android.camera", system = true)
 
-        assertTrue("com.android.camera" in resolver.resolve())
+        assertEquals(setOf("com.android.camera"), deriver.derive().camera)
     }
 
     @Test
@@ -57,29 +56,29 @@ class AndroidWhitelistResolverTest {
         installHandler(cameraIntent, "com.owner.cam", system = false)
         setAsUserDefault(cameraIntent, "com.owner.cam")
 
-        val whitelist = resolver.resolve()
-
-        assertTrue("com.android.camera" in whitelist)
-        assertFalse("com.owner.cam" in whitelist)
+        assertEquals(setOf("com.android.camera"), deriver.derive().camera)
     }
 
     @Test
-    fun `a third-party handler alone whitelists nothing for that category`() {
+    fun `a third-party handler alone suggests nothing for that category`() {
         installHandler(cameraIntent, "com.owner.cam", system = false)
 
-        assertFalse("com.owner.cam" in resolver.resolve())
+        assertEquals(emptySet<String>(), deriver.derive().camera)
     }
 
     @Test
-    fun `no handler installed resolves to nothing for that category`() {
-        assertEquals(setOf(context.packageName), resolver.resolve())
+    fun `no handler installed suggests nothing, and self is always present`() {
+        val defaults = deriver.derive()
+
+        assertEquals(context.packageName, defaults.self)
+        assertEquals(emptySet<String>(), defaults.camera + defaults.maps + defaults.settings)
     }
 
     @Test
     fun `Settings resolves to the system Settings package`() {
         installHandler(Intent(Settings.ACTION_SETTINGS), "com.android.settings", system = true)
 
-        assertTrue("com.android.settings" in resolver.resolve())
+        assertEquals(setOf("com.android.settings"), deriver.derive().settings)
     }
 
     @Test
@@ -90,27 +89,22 @@ class AndroidWhitelistResolverTest {
             system = true
         )
 
-        assertTrue("com.android.maps" in resolver.resolve())
+        assertEquals(setOf("com.android.maps"), deriver.derive().maps)
     }
 
     @Test
-    fun `a dialer lookup that fails throws instead of reading as no dialer installed`() {
-        val failing = AndroidWhitelistResolver(TelecomUnavailableContext(context))
+    fun `a dialer lookup that fails leaves no dialer, so setup refuses rather than bricking`() {
+        installHandler(Intent(Settings.ACTION_SETTINGS), "com.android.settings", system = true)
+        val defaults = AndroidDefaultsDeriver(TelecomUnavailableContext(context)).derive()
 
-        assertThrows(WhitelistUnresolvableException::class.java) { failing.resolve() }
+        assertNull(defaults.dialer)
+        assertThrows(SetupRefusedException::class.java) { SetupBootstrap.prefill(defaults) }
     }
 
     @Test
     @Config(shadows = [ThrowingSmsShadow::class])
-    fun `an SMS lookup that fails throws instead of reading as no SMS app installed`() {
-        assertThrows(WhitelistUnresolvableException::class.java) { resolver.resolve() }
-    }
-
-    @Test
-    fun `an absent dialer and SMS role resolve to nothing without throwing`() {
-        installHandler(cameraIntent, "com.android.camera", system = true)
-
-        assertEquals(setOf(context.packageName, "com.android.camera"), resolver.resolve())
+    fun `an SMS lookup that fails just leaves SMS out of the suggestion`() {
+        assertNull(deriver.derive().sms)
     }
 
     /** Stands in for a device where the telecom service refuses the caller. */
