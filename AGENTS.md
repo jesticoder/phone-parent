@@ -105,6 +105,27 @@ Shut down with `adb emu kill` when done.
   (`.github/workflows/ci.yml`) runs this and `assembleDebug` on every PR; it does not run the
   emulator.
 
+## LauncherActivity (phase 3: HOME)
+
+- `LauncherActivity` (`app/src/main/kotlin/com/phoneparent/LauncherActivity.kt`) is the real
+  entry point from phase 3 on: HOME + DEFAULT in its manifest intent filter, pinned as the
+  persistent preferred HOME by `PhoneParentApplication.registerAsHomeIfOwner()` via
+  `DevicePolicyManager.addPersistentPreferredActivity` (called every app start while Device
+  Owner, alongside `reconcile()` — both idempotent; the platform API appends without
+  de-duplicating, so `registerAsHomeIfOwner` clears this app's persistent-preferred filters
+  first). `MainActivity`'s phase-1 debug screen has no LAUNCHER intent filter: once this app is
+  HOME, a LAUNCHER filter would surface a tile into the hand-grant/revoke UI (a supervised
+  tap-path to defeat the policy). It stays `exported` and reachable only via
+  `adb shell am start -n com.phoneparent/.MainActivity`.
+- It renders a read-only, deliberately boring (grayscale icons via saturation-0 `ColorMatrix`,
+  no badges/chrome) grid over `PolicyEngine.accessiblePackages()` — the same
+  `PolicyDecider.decide()` decision `reconcile()` applies (stored never-blocked list, which
+  already includes the pinned dialer, plus live grants), just read instead of enforced. Do not
+  add a second whitelist or re-derive access here; `accessiblePackages()` is the only source.
+  The one exclusion is this app's own package (`LauncherTiles.tilePackages`): it is always
+  accessible (pinned) but must never be a tile, or the supervised user could tap into
+  `MainActivity` and hand-grant any suspended app.
+
 ## Maintaining this file
 
 Keep this file for knowledge useful to almost every future agent session in this project.

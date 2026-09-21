@@ -178,4 +178,34 @@ class PolicyEngine(
         onError("Policy store unreadable while reading grants snapshot", e)
         emptyList()
     }
+
+    /**
+     * Read-only snapshot of every package currently accessible (for the launcher, phase 3):
+     * the stored never-blocked list plus packages with a live grant, restricted to what's
+     * actually launchable right now. The same [PolicyDecider] decision [reconcile] applies,
+     * just not applied to suspend state here — nothing is re-derived or duplicated. Empty
+     * before first-run setup, same as [reconcile] enforcing nothing until then.
+     */
+    fun accessiblePackages(): Set<String> {
+        val setup = try {
+            setupStore.load()
+        } catch (e: PolicyStoreCorruptException) {
+            onError("Never-blocked list unreadable while reading accessible packages", e)
+            return emptySet()
+        } ?: return emptySet()
+
+        val activeGrantPackages = try {
+            val now = clock()
+            grantStore.activeGrants().filter { it.isActiveAt(now) }.map { it.packageName }.toSet()
+        } catch (e: PolicyStoreCorruptException) {
+            onError("Policy store unreadable while reading accessible packages", e)
+            emptySet()
+        }
+
+        return PolicyDecider.decide(
+            launchablePackages = packageEnumerator.launchablePackages(),
+            neverBlocked = setup.neverBlocked,
+            activeGrantPackages = activeGrantPackages
+        ).allowed
+    }
 }

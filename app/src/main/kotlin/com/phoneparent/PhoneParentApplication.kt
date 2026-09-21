@@ -3,6 +3,8 @@ package com.phoneparent
 import android.app.Application
 import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
+import android.content.Intent
+import android.content.IntentFilter
 import android.util.Log
 import com.phoneparent.data.PolicyDatabase
 import com.phoneparent.data.RoomGrantStore
@@ -54,7 +56,34 @@ class PhoneParentApplication : Application() {
                 } catch (e: Exception) {
                     Log.e(TAG, "Startup reconciliation failed", e)
                 }
+                registerAsHomeIfOwner(devicePolicyManager, adminComponent)
             }
+        }
+    }
+
+    /**
+     * Pins [LauncherActivity] as the persistent preferred HOME so it can't be swapped away from
+     * Settings the way a normal default-app choice can (phase 3). Safe to call on every start:
+     * this app is already pinned in the stored never-blocked list once setup completes, so
+     * becoming HOME never risks locking the user out — see AGENTS.md. Idempotent: the platform's
+     * `addPersistentPreferredActivity` appends without de-duplicating, so we clear this app's
+     * existing persistent-preferred filters first rather than growing the stored list by one
+     * entry on every start/boot.
+     */
+    private fun registerAsHomeIfOwner(devicePolicyManager: DevicePolicyManager, adminComponent: ComponentName) {
+        try {
+            val homeFilter = IntentFilter(Intent.ACTION_MAIN).apply {
+                addCategory(Intent.CATEGORY_HOME)
+                addCategory(Intent.CATEGORY_DEFAULT)
+            }
+            devicePolicyManager.clearPackagePersistentPreferredActivities(adminComponent, packageName)
+            devicePolicyManager.addPersistentPreferredActivity(
+                adminComponent,
+                homeFilter,
+                ComponentName(this, LauncherActivity::class.java)
+            )
+        } catch (e: SecurityException) {
+            Log.e(TAG, "addPersistentPreferredActivity failed despite being Device Owner", e)
         }
     }
 
