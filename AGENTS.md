@@ -105,6 +105,22 @@ Shut down with `adb emu kill` when done.
   (`.github/workflows/ci.yml`) runs this and `assembleDebug` on every PR; it does not run the
   emulator.
 
+## LauncherActivity (phase 3: HOME)
+
+- `LauncherActivity` (`app/src/main/kotlin/com/phoneparent/LauncherActivity.kt`) is the real
+  entry point from phase 3 on: HOME + DEFAULT in its manifest intent filter, pinned as the
+  persistent preferred HOME by `PhoneParentApplication.registerAsHomeIfOwner()` via
+  `DevicePolicyManager.addPersistentPreferredActivity` (called every app start while Device
+  Owner, alongside `reconcile()` — both are idempotent). `MainActivity`'s phase-1 debug screen
+  keeps its own LAUNCHER intent filter and is still reachable via
+  `adb shell am start -n com.phoneparent/.MainActivity`, but is no longer the app icon a user
+  taps into once this is HOME.
+- It renders a read-only, deliberately boring (grayscale icons via saturation-0 `ColorMatrix`,
+  no badges/chrome) grid over `PolicyEngine.accessiblePackages()` — the same
+  `PolicyDecider.decide()` decision `reconcile()` applies (stored never-blocked list, which
+  already includes the pinned dialer, plus live grants), just read instead of enforced. Do not
+  add a second whitelist or re-derive access here; `accessiblePackages()` is the only source.
+
 ## Maintaining this file
 
 Keep this file for knowledge useful to almost every future agent session in this project.

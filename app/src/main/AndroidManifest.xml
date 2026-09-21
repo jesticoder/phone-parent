@@ -34,6 +34,21 @@
             </intent-filter>
         </activity>
 
+        <!-- The real entry point from phase 3 on. HOME + DEFAULT makes it a HOME candidate;
+             PhoneParentApplication.registerAsHomeIfOwner pins it as the persistent preferred one
+             via DevicePolicyManager so it can't be swapped away from Settings. MainActivity's
+             LAUNCHER entry above stays reachable for development (adb shell am start -n
+             com.phoneparent/.MainActivity). -->
+        <activity
+            android:name=".LauncherActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.HOME" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
         <activity
             android:name=".SetupActivity"
             android:exported="false" />

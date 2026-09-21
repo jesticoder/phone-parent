@@ -330,4 +330,53 @@ class PolicyEngineTest {
         assertTrue("com.example.a" in suspendController.suspended)
         assertTrue("com.example.b" in suspendController.suspended)
     }
+
+    @Test
+    fun `accessible packages are the stored never-blocked list plus live grants`() {
+        engine.grant(setOf("com.example.a"), Duration.ofMinutes(5), "testing")
+
+        val accessible = engine.accessiblePackages()
+
+        assertEquals(
+            setOf("com.phoneparent", "com.example.dialer", "com.android.settings", "com.example.bank", "com.example.a"),
+            accessible
+        )
+    }
+
+    @Test
+    fun `accessible packages excludes an expired grant`() {
+        val batchId = engine.grant(setOf("com.example.a"), Duration.ofMinutes(1), "testing")
+        clock.now = clock.now.plus(Duration.ofMinutes(1).plusSeconds(1))
+
+        val accessible = engine.accessiblePackages()
+
+        assertFalse("com.example.a" in accessible)
+        assertEquals(GrantStatus.ACTIVE, grantStore.statusOf(batchId)) // read-only: no reconcile side effect
+    }
+
+    @Test
+    fun `accessible packages is empty before setup`() {
+        val engine = engineWith(FakePolicySetupStore(setup = null))
+
+        assertEquals(emptySet<String>(), engine.accessiblePackages())
+    }
+
+    @Test
+    fun `accessible packages fails shut to the stored list when the grant store is unreadable`() {
+        grantStore.throwOnRead = true
+
+        val accessible = engine.accessiblePackages()
+
+        assertEquals(
+            setOf("com.phoneparent", "com.example.dialer", "com.android.settings", "com.example.bank"),
+            accessible
+        )
+    }
+
+    @Test
+    fun `accessible packages is empty when the stored list is unreadable`() {
+        setupStore.throwOnLoad = true
+
+        assertEquals(emptySet<String>(), engine.accessiblePackages())
+    }
 }
