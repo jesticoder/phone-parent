@@ -65,7 +65,10 @@ class PhoneParentApplication : Application() {
      * Pins [LauncherActivity] as the persistent preferred HOME so it can't be swapped away from
      * Settings the way a normal default-app choice can (phase 3). Safe to call on every start:
      * this app is already pinned in the stored never-blocked list once setup completes, so
-     * becoming HOME never risks locking the user out — see AGENTS.md.
+     * becoming HOME never risks locking the user out — see AGENTS.md. Idempotent: the platform's
+     * `addPersistentPreferredActivity` appends without de-duplicating, so we clear this app's
+     * existing persistent-preferred filters first rather than growing the stored list by one
+     * entry on every start/boot.
      */
     private fun registerAsHomeIfOwner(devicePolicyManager: DevicePolicyManager, adminComponent: ComponentName) {
         try {
@@ -73,6 +76,7 @@ class PhoneParentApplication : Application() {
                 addCategory(Intent.CATEGORY_HOME)
                 addCategory(Intent.CATEGORY_DEFAULT)
             }
+            devicePolicyManager.clearPackagePersistentPreferredActivities(adminComponent, packageName)
             devicePolicyManager.addPersistentPreferredActivity(
                 adminComponent,
                 homeFilter,

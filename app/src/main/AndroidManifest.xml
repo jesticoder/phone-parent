@@ -25,20 +25,17 @@
         android:theme="@style/Theme.PhoneParent"
         android:supportsRtl="true">
 
+        <!-- Phase-1 debug grant screen. No LAUNCHER filter on purpose: once this app is HOME it
+             would otherwise surface a tile that opens the hand-grant/revoke UI, a tap-path the
+             supervised user could use to defeat the policy. Kept exported so it stays reachable
+             for development via adb shell am start -n com.phoneparent/.MainActivity. -->
         <activity
             android:name=".MainActivity"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity>
+            android:exported="true" />
 
         <!-- The real entry point from phase 3 on. HOME + DEFAULT makes it a HOME candidate;
              PhoneParentApplication.registerAsHomeIfOwner pins it as the persistent preferred one
-             via DevicePolicyManager so it can't be swapped away from Settings. MainActivity's
-             LAUNCHER entry above stays reachable for development (adb shell am start -n
-             com.phoneparent/.MainActivity). -->
+             via DevicePolicyManager so it can't be swapped away from Settings. -->
         <activity
             android:name=".LauncherActivity"
             android:exported="true">

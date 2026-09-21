@@ -22,10 +22,11 @@ import androidx.appcompat.app.AppCompatActivity
  *
  * Read-only view over [com.phoneparent.policy.PolicyEngine.accessiblePackages]: every package
  * currently allowed (stored never-blocked list plus live grants, which already includes the
- * pinned dialer) gets a grayscale icon and a tap-to-launch row. No badges, counts, or chrome —
- * see AGENTS.md on why the presentation is deliberately boring. This activity itself decides
- * nothing about policy; it only renders what [com.phoneparent.policy.PolicyEngine] already
- * decided, so a suspended app simply never appears here rather than needing its own check.
+ * pinned dialer) gets a grayscale icon and a tap-to-launch row, except this app's own package —
+ * see [LauncherTiles]. No badges, counts, or chrome — see AGENTS.md on why the presentation is
+ * deliberately boring. This activity itself decides nothing about policy; it only renders what
+ * [com.phoneparent.policy.PolicyEngine] already decided, so a suspended app simply never appears
+ * here rather than needing its own check.
  */
 class LauncherActivity : AppCompatActivity() {
 
@@ -64,7 +65,7 @@ class LauncherActivity : AppCompatActivity() {
     private fun renderApps(packages: Set<String>) {
         glApps.removeAllViews()
         val pm = packageManager
-        packages
+        LauncherTiles.tilePackages(packages, packageName)
             .mapNotNull { pkg -> pm.getLaunchIntentForPackage(pkg)?.let { pkg to it } }
             .mapNotNull { (pkg, intent) ->
                 val label = try {
