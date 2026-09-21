@@ -26,8 +26,10 @@ import java.util.concurrent.atomic.AtomicBoolean
  * Debug screen: proves Device Owner is held (phase 1), and exercises the PolicyEngine by hand —
  * grant a package for N minutes, watch its remaining time count down, revoke early, force a
  * reconciliation pass, or try to edit the stored never-blocked list (subject to its mode's gate).
- * Sends the owner to [SetupActivity] until first-run setup is complete. No launcher/HOME
- * behaviour yet (phase 3).
+ * Sends the owner to [SetupActivity] until first-run setup is complete. Also where the Claude
+ * API key the phase-4 agent uses is entered (stored encrypted, see
+ * [com.phoneparent.agent.EncryptedApiKeyStore]); like the rest of this screen it is reachable
+ * only via adb, never from the supervised HOME.
  */
 class MainActivity : AppCompatActivity() {
 
@@ -62,6 +64,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvNeverBlocked: TextView
     private lateinit var tvNoGrants: TextView
     private lateinit var llActiveGrants: LinearLayout
+    private lateinit var tvApiKeyStatus: TextView
+    private lateinit var etApiKey: EditText
+    private lateinit var btnSaveApiKey: Button
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val app: PhoneParentApplication by lazy { application as PhoneParentApplication }
@@ -98,6 +103,9 @@ class MainActivity : AppCompatActivity() {
         tvNeverBlocked = findViewById(R.id.tvNeverBlocked)
         tvNoGrants = findViewById(R.id.tvNoGrants)
         llActiveGrants = findViewById(R.id.llActiveGrants)
+        tvApiKeyStatus = findViewById(R.id.tvApiKeyStatus)
+        etApiKey = findViewById(R.id.etApiKey)
+        btnSaveApiKey = findViewById(R.id.btnSaveApiKey)
 
         tvTargetPackage.text = "Target package: $TARGET_PACKAGE"
         btnToggleSuspend.setOnClickListener { onToggleSuspendClicked() }
@@ -105,6 +113,8 @@ class MainActivity : AppCompatActivity() {
         btnReconcileNow.setOnClickListener { onReconcileClicked() }
         btnNeverBlockedAdd.setOnClickListener { onNeverBlockedClicked(add = true) }
         btnNeverBlockedRemove.setOnClickListener { onNeverBlockedClicked(add = false) }
+        btnSaveApiKey.setOnClickListener { onSaveApiKeyClicked() }
+        refreshApiKeyStatus()
 
         refreshState()
     }
@@ -292,6 +302,35 @@ class MainActivity : AppCompatActivity() {
             append('\n')
         }
     }.trimEnd()
+
+    private fun onSaveApiKeyClicked() {
+        val key = etApiKey.text.toString().trim()
+        if (key.isEmpty()) {
+            Toast.makeText(this, "Enter an API key", Toast.LENGTH_SHORT).show()
+            return
+        }
+        app.agentExecutor.execute {
+            val saved = try {
+                app.apiKeyStore.set(key)
+                true
+            } catch (e: Exception) {
+                Log.e(TAG, "saving API key failed", e)
+                false
+            }
+            mainHandler.post {
+                etApiKey.text.clear()
+                Toast.makeText(this, if (saved) "API key saved" else "Saving API key failed", Toast.LENGTH_SHORT).show()
+                refreshApiKeyStatus()
+            }
+        }
+    }
+
+    private fun refreshApiKeyStatus() {
+        app.agentExecutor.execute {
+            val hasKey = app.apiKeyStore.get() != null
+            mainHandler.post { tvApiKeyStatus.text = if (hasKey) "API key: set" else "API key: not set" }
+        }
+    }
 
     private fun onRevokeClicked(batchId: String) {
         app.policyExecutor.execute {

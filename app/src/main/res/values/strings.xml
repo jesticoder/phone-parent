@@ -1,4 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Phone Parent</string>
+    <string name="agent_prompt_hint">Everything else is blocked. Say what you need and why.</string>
+    <string name="agent_input_hint">e.g. with friends, need Spotify 30 min</string>
+    <string name="agent_send">Ask</string>
+    <string name="agent_thinking">…</string>
 </resources>

@@ -8,11 +8,14 @@ import android.os.Bundle
 import android.util.Log
 import android.view.Gravity
 import android.view.View
+import android.widget.Button
+import android.widget.EditText
 import android.widget.GridLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
+import com.phoneparent.agent.NegotiationResult
 
 /**
  * The real entry point from phase 3 on: registered as HOME/DEFAULT in the manifest and, once
@@ -27,6 +30,11 @@ import androidx.appcompat.app.AppCompatActivity
  * deliberately boring. This activity itself decides nothing about policy; it only renders what
  * [com.phoneparent.policy.PolicyEngine] already decided, so a suspended app simply never appears
  * here rather than needing its own check.
+ *
+ * Phase 4 adds the chat box above the grid: the only way to get a blocked app is to ask the
+ * [com.phoneparent.agent.Negotiator] in plain language. Its reply is shown as plain text and the
+ * grid is re-read afterwards, so a granted app simply appears (and disappears again on expiry,
+ * on the next resume).
  */
 class LauncherActivity : AppCompatActivity() {
 
@@ -36,6 +44,9 @@ class LauncherActivity : AppCompatActivity() {
     }
 
     private lateinit var glApps: GridLayout
+    private lateinit var tvAgentReply: TextView
+    private lateinit var etAgentMessage: EditText
+    private lateinit var btnAgentSend: Button
     private val app: PhoneParentApplication by lazy { application as PhoneParentApplication }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -43,6 +54,35 @@ class LauncherActivity : AppCompatActivity() {
         setContentView(R.layout.activity_launcher)
         glApps = findViewById(R.id.glApps)
         glApps.columnCount = COLUMN_COUNT
+        tvAgentReply = findViewById(R.id.tvAgentReply)
+        etAgentMessage = findViewById(R.id.etAgentMessage)
+        btnAgentSend = findViewById(R.id.btnAgentSend)
+        btnAgentSend.setOnClickListener { onAskClicked() }
+    }
+
+    private fun onAskClicked() {
+        val message = etAgentMessage.text.toString().trim()
+        if (message.isEmpty()) return
+        btnAgentSend.isEnabled = false
+        tvAgentReply.text = getString(R.string.agent_thinking)
+        app.agentExecutor.execute {
+            val result = try {
+                app.negotiator.negotiate(message)
+            } catch (e: Exception) {
+                Log.e(TAG, "negotiation crashed", e)
+                NegotiationResult.Failed("Something went wrong; try again.")
+            }
+            runOnUiThread {
+                if (isDestroyed) return@runOnUiThread
+                btnAgentSend.isEnabled = true
+                tvAgentReply.text = when (result) {
+                    is NegotiationResult.Reply -> result.text
+                    is NegotiationResult.Failed -> result.message
+                }
+                if (result is NegotiationResult.Reply) etAgentMessage.text.clear()
+                loadAccessibleApps()
+            }
+        }
     }
 
     override fun onResume() {
