@@ -11,9 +11,11 @@ enum class OperatingMode {
      *  stricter) is still allowed. */
     COMMITMENT,
 
-    /** The list is meant to be managed by the agent (negotiated additions, behaviour-based
-     *  re-blocks). That dynamic behaviour is a later phase; until it exists this mode stores the
-     *  user's [PolicySetup.goals] and otherwise behaves exactly like [COMMITMENT] at runtime. */
+    /** The agent steers access dynamically by the user's [PolicySetup.goals]: from phase 4 its
+     *  system prompt carries those goals and it negotiates time-boxed grants against them
+     *  (commitment-mode negotiations get no goals and are told to be strict). The stored list
+     *  itself still can't be added to — every agent grant is time-boxed, never a permanent
+     *  addition — and behaviour-based re-blocks are a later phase. */
     FLEXIBLE
 }
 
@@ -48,8 +50,8 @@ data class PolicySetup(
  * by unit tests.
  *
  * Adding is refused in both modes: [OperatingMode.COMMITMENT] by design, and
- * [OperatingMode.FLEXIBLE] because its agent-managed additions don't exist yet and it must
- * behave like the fixed list until they do. Removing a pinned entry is always refused; removing
+ * [OperatingMode.FLEXIBLE] because its agent steers by time-boxed grants, never permanent
+ * additions to the list. Removing a pinned entry is always refused; removing
  * any other entry only makes the policy stricter, so it is allowed.
  */
 object ListEditGate {

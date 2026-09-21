@@ -128,7 +128,7 @@ class PolicyEngineTest {
     }
 
     @Test
-    fun `adding to the list is refused in flexible mode until the agent manages it`() {
+    fun `adding to the list is refused in flexible mode too`() {
         val engine = engineWith(FakePolicySetupStore(setup(OperatingMode.FLEXIBLE)))
 
         assertThrows(ListEditRefusedException::class.java) { engine.addNeverBlocked("com.example.a") }

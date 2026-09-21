@@ -70,7 +70,8 @@ Shut down with `adb emu kill` when done.
   dialer, Settings, and this app are stored `pinned` and can never be removed (`ListEditGate`,
   and the DAO's delete skips pinned rows). Before setup completes, reconcile enforces nothing.
 - **Modes**: `OperatingMode.COMMITMENT` (list fixed after setup) or `FLEXIBLE` (stores the
-  user's goals for the later agent phase). Both refuse additions after setup for now; removing
+  user's goals, which steer the phase-4 agent — see below). Both still refuse list additions
+  after setup: the agent only grants time-boxed access, never a permanent addition. Removing
   an unpinned entry is always allowed since it only makes the policy stricter.
 - **Persistence**: Room (`app/src/main/kotlin/com/phoneparent/data/`), not DataStore — grants are
   structured relational records (package, window, reason, status) that need querying by status
@@ -101,7 +102,7 @@ Shut down with `adb emu kill` when done.
   fakes in `policy/Fakes.kt` for every Android-facing seam plus a `MutableClock`. Robolectric only
   where the behaviour is framework behaviour: `AndroidDefaultsDeriverTest` (`PackageManager`
   intent resolution) and `data/RoomPolicySetupStoreTest` (real Room schema, pinned-row deletes,
-  and the v1->v2 migration). Run with `./gradlew testDebugUnitTest`. CI
+  and the v1->v3 migration chain). Run with `./gradlew testDebugUnitTest`. CI
   (`.github/workflows/ci.yml`) runs this and `assembleDebug` on every PR; it does not run the
   emulator.
 
@@ -125,6 +126,31 @@ Shut down with `adb emu kill` when done.
   The one exclusion is this app's own package (`LauncherTiles.tilePackages`): it is always
   accessible (pinned) but must never be a tile, or the supervised user could tap into
   `MainActivity` and hand-grant any suspended app.
+
+## Agent (phase 4: negotiation)
+
+- `agent/Negotiator` is the Claude API tool-use loop, run on `PhoneParentApplication.agentExecutor`
+  (never the policy executor: its tools hop onto that via `PolicyRunner` for every `PolicyEngine`
+  call). It uses the official Anthropic Java SDK (`com.anthropic:anthropic-java`, non-beta
+  `client.messages()`, manual loop) behind the `MessagesClient` seam. Runtime model is
+  `AgentConfig.MODEL` = `claude-sonnet-5` (PLAN.md cost analysis) — don't swap it without the owner.
+- The five tools (`AgentTools`, executed by `AgentToolbox`) only act through existing seams:
+  `grant_apps`/`revoke` -> `PolicyEngine.grant`/`revoke` (so expiry re-suspend applies unchanged),
+  `set_dnd`/`allow_contact` -> `PriorityDnd` + `ContactAllowanceStore`. Tool input is untrusted:
+  caps (`MAX_GRANT_MINUTES` etc.), unknown/never-blocked packages, and inactive grant ids are
+  refused in code as error `tool_result`s, never trusted to the schema or the prompt.
+- `ContextBuilder` sends two system blocks: `profile` (rules, mode, goals, never-blocked list —
+  byte-identical every call, carries the cache breakpoint) then `situation` (clock, grants,
+  usage summary, log). Keep anything clock- or state-dependent out of `profile`, or caching
+  silently stops. Only summaries leave the phone (PLAN.md privacy table).
+- Grant/claim log: Room `agent_log` (append-only, `data/RoomGrantLog`); `contact_allowances` is
+  the phase-5 ContactGate seam (phase 4 only records + widens DND priority senders to contacts).
+  DB is v3 (`MIGRATION_2_3`). Both modes negotiate time-boxed grants; FLEXIBLE adds the goals.
+- API key: `EncryptedApiKeyStore` (EncryptedSharedPreferences), entered on the adb-only
+  `MainActivity`. Usage summary needs usage access and DND needs notification-policy access —
+  both one-time Settings approvals; without them the agent is told "unknown"/gets a tool error.
+- Tests drive the real SDK against OkHttp `MockWebServer` (`agent/NegotiatorTest`) with fakes in
+  `agent/AgentFakes.kt` (`AgentHarness`). Never make live API calls from tests.
 
 ## Maintaining this file
 

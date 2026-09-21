@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- SCHEDULE_EXACT_ALARM requires the user to grant "Alarms & reminders" in Settings on
@@ -16,6 +17,14 @@
          launchable packages to suspend). Enumerating every app is this app's whole job, so the
          broad grant is the correct fit, not a workaround. -->
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
+    <!-- Phase 4 agent: the Claude API call, set_dnd / allow_contact (DND access is still a
+         one-time approval in Settings), and get_context's usage summary (usage access is a
+         one-time approval too; without it the agent is told usage is unknown). -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
+    <uses-permission
+        android:name="android.permission.PACKAGE_USAGE_STATS"
+        tools:ignore="ProtectedPermissions" />
 
     <application
         android:name=".PhoneParentApplication"

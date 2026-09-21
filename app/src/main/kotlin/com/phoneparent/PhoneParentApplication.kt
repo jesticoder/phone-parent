@@ -1,12 +1,25 @@
 package com.phoneparent
 
 import android.app.Application
+import android.app.NotificationManager
 import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
 import android.content.Intent
 import android.content.IntentFilter
 import android.util.Log
+import com.phoneparent.agent.AgentToolbox
+import com.phoneparent.agent.AndroidUsageSource
+import com.phoneparent.agent.AnthropicMessagesClientFactory
+import com.phoneparent.agent.ApiKeyStore
+import com.phoneparent.agent.ContextBuilder
+import com.phoneparent.agent.EncryptedApiKeyStore
+import com.phoneparent.agent.ExecutorPolicyRunner
+import com.phoneparent.agent.Negotiator
+import com.phoneparent.agent.NotificationManagerDnd
+import com.phoneparent.agent.PackageManagerLabeler
 import com.phoneparent.data.PolicyDatabase
+import com.phoneparent.data.RoomContactAllowanceStore
+import com.phoneparent.data.RoomGrantLog
 import com.phoneparent.data.RoomGrantStore
 import com.phoneparent.data.RoomPolicySetupStore
 import com.phoneparent.policy.AlarmManagerExpiryScheduler
@@ -20,7 +33,11 @@ import java.util.concurrent.Executors
  * Wires the [PolicyEngine] singleton and its dependencies, and owns the single background
  * thread all policy operations serialize through (grant, revoke, expiry, reconciliation) so
  * SQLite writes and DevicePolicyManager suspend calls never interleave across triggers
- * (debug UI, alarm fire, boot).
+ * (debug UI, alarm fire, boot, the agent's tools).
+ *
+ * Also wires the phase-4 [Negotiator], which runs on its own [agentExecutor]: a model round-trip
+ * takes seconds and must not hold the policy thread, so its tools hop onto [policyExecutor] for
+ * each PolicyEngine call instead.
  */
 class PhoneParentApplication : Application() {
 
@@ -29,6 +46,14 @@ class PhoneParentApplication : Application() {
 
     val policyExecutor: ExecutorService = Executors.newSingleThreadExecutor()
 
+    /** Where negotiations run, one at a time, so they queue instead of racing each other. */
+    val agentExecutor: ExecutorService = Executors.newSingleThreadExecutor()
+
+    val apiKeyStore: ApiKeyStore by lazy { EncryptedApiKeyStore(this) }
+
+    lateinit var negotiator: Negotiator
+        private set
+
     override fun onCreate() {
         super.onCreate()
 
@@ -36,14 +61,16 @@ class PhoneParentApplication : Application() {
         val devicePolicyManager = getSystemService(DevicePolicyManager::class.java)
         val adminComponent = ComponentName(this, AdminReceiver::class.java)
 
+        val packageEnumerator = AndroidPackageEnumerator(packageManager)
         policyEngine = PolicyEngine(
-            packageEnumerator = AndroidPackageEnumerator(packageManager),
+            packageEnumerator = packageEnumerator,
             setupStore = RoomPolicySetupStore(db.policySetupDao()),
             grantStore = RoomGrantStore(db.grantDao()),
             suspendController = DevicePolicySuspendController(devicePolicyManager, adminComponent),
             expiryScheduler = AlarmManagerExpiryScheduler(this),
             onError = { message, throwable -> Log.e(TAG, message, throwable) }
         )
+        negotiator = buildNegotiator(db, packageEnumerator)
 
         // Whatever the store says must be made true of actual suspend state before anything
         // else runs, in case the process died mid-transition or a grant expired while it was
@@ -59,6 +86,43 @@ class PhoneParentApplication : Application() {
                 registerAsHomeIfOwner(devicePolicyManager, adminComponent)
             }
         }
+    }
+
+    private fun buildNegotiator(db: PolicyDatabase, packageEnumerator: AndroidPackageEnumerator): Negotiator {
+        val labeler = PackageManagerLabeler(packageManager)
+        val dnd = NotificationManagerDnd(getSystemService(NotificationManager::class.java))
+        val contacts = RoomContactAllowanceStore(db.contactAllowanceDao())
+        val grantLog = RoomGrantLog(db.agentLogDao())
+        val policyRunner = ExecutorPolicyRunner(policyExecutor)
+        val logError: (String, Throwable) -> Unit = { message, throwable -> Log.e(TAG, message, throwable) }
+        val contextBuilder = ContextBuilder(
+            policyEngine = policyEngine,
+            packageEnumerator = packageEnumerator,
+            labeler = labeler,
+            usageSource = AndroidUsageSource(this),
+            dnd = dnd,
+            contacts = contacts,
+            log = grantLog,
+            policy = policyRunner
+        )
+        return Negotiator(
+            clientFactory = AnthropicMessagesClientFactory(),
+            apiKeys = apiKeyStore,
+            contextBuilder = contextBuilder,
+            toolbox = AgentToolbox(
+                policyEngine = policyEngine,
+                packageEnumerator = packageEnumerator,
+                labeler = labeler,
+                dnd = dnd,
+                contacts = contacts,
+                log = grantLog,
+                contextBuilder = contextBuilder,
+                policy = policyRunner,
+                onError = logError
+            ),
+            log = grantLog,
+            onError = logError
+        )
     }
 
     /**

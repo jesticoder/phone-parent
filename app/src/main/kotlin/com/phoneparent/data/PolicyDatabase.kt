@@ -8,13 +8,18 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
-    entities = [GrantEntity::class, PolicySetupEntity::class, NeverBlockedEntity::class],
-    version = 2,
+    entities = [
+        GrantEntity::class, PolicySetupEntity::class, NeverBlockedEntity::class,
+        AgentLogEntity::class, ContactAllowanceEntity::class
+    ],
+    version = 3,
     exportSchema = false
 )
 abstract class PolicyDatabase : RoomDatabase() {
     abstract fun grantDao(): GrantDao
     abstract fun policySetupDao(): PolicySetupDao
+    abstract fun agentLogDao(): AgentLogDao
+    abstract fun contactAllowanceDao(): ContactAllowanceDao
 
     companion object {
         @Volatile private var instance: PolicyDatabase? = null
@@ -39,12 +44,33 @@ abstract class PolicyDatabase : RoomDatabase() {
             }
         }
 
+        /** v2 -> v3 adds the agent's grant/claim log and contact allowances (phase 4). Additive only. */
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `agent_log` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`atEpochMs` INTEGER NOT NULL, `negotiationId` TEXT NOT NULL, `kind` TEXT NOT NULL, " +
+                        "`text` TEXT NOT NULL, `batchId` TEXT)"
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_agent_log_atEpochMs` ON `agent_log` (`atEpochMs`)")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `contact_allowances` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`contactName` TEXT NOT NULL, `reason` TEXT NOT NULL, `grantedAtEpochMs` INTEGER NOT NULL, " +
+                        "`expiresAtEpochMs` INTEGER NOT NULL)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_contact_allowances_expiresAtEpochMs` " +
+                        "ON `contact_allowances` (`expiresAtEpochMs`)"
+                )
+            }
+        }
+
         fun get(context: Context): PolicyDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(
                 context.applicationContext,
                 PolicyDatabase::class.java,
                 "policy.db"
-            ).addMigrations(MIGRATION_1_2).build().also { instance = it }
+            ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().also { instance = it }
         }
     }
 }
