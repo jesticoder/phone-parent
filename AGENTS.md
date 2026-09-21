@@ -70,7 +70,8 @@ Shut down with `adb emu kill` when done.
   dialer, Settings, and this app are stored `pinned` and can never be removed (`ListEditGate`,
   and the DAO's delete skips pinned rows). Before setup completes, reconcile enforces nothing.
 - **Modes**: `OperatingMode.COMMITMENT` (list fixed after setup) or `FLEXIBLE` (stores the
-  user's goals for the later agent phase). Both refuse additions after setup for now; removing
+  user's goals, which steer the phase-4 agent — see below). Both still refuse list additions
+  after setup: the agent only grants time-boxed access, never a permanent addition. Removing
   an unpinned entry is always allowed since it only makes the policy stricter.
 - **Persistence**: Room (`app/src/main/kotlin/com/phoneparent/data/`), not DataStore — grants are
   structured relational records (package, window, reason, status) that need querying by status
@@ -101,7 +102,7 @@ Shut down with `adb emu kill` when done.
   fakes in `policy/Fakes.kt` for every Android-facing seam plus a `MutableClock`. Robolectric only
   where the behaviour is framework behaviour: `AndroidDefaultsDeriverTest` (`PackageManager`
   intent resolution) and `data/RoomPolicySetupStoreTest` (real Room schema, pinned-row deletes,
-  and the v1->v2 migration). Run with `./gradlew testDebugUnitTest`. CI
+  and the v1->v3 migration chain). Run with `./gradlew testDebugUnitTest`. CI
   (`.github/workflows/ci.yml`) runs this and `assembleDebug` on every PR; it does not run the
   emulator.
 
