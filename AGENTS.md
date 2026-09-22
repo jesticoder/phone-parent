@@ -144,7 +144,7 @@ Shut down with `adb emu kill` when done.
   usage summary, log). Keep anything clock- or state-dependent out of `profile`, or caching
   silently stops. Only summaries leave the phone (PLAN.md privacy table).
 - Grant/claim log: Room `agent_log` (append-only, `data/RoomGrantLog`); `contact_allowances` is
-  the phase-5 ContactGate seam (phase 4 only records + widens DND priority senders to contacts).
+  what the ContactGate reads (below); `PriorityDnd` also widens DND priority senders to contacts.
   DB is v3 (`MIGRATION_2_3`). Both modes negotiate time-boxed grants; FLEXIBLE adds the goals.
 - API key: `EncryptedApiKeyStore` (EncryptedSharedPreferences), entered on the adb-only
   `MainActivity`. Usage summary needs usage access and DND needs notification-policy access —
