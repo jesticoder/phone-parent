@@ -1,0 +1,56 @@
+package com.phoneparent.agent
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import java.time.Instant
+
+/** The pure hold-vs-let-through rule, with no device or clock in the loop. */
+class ContactGateDeciderTest {
+
+    private val self = "com.phoneparent"
+    private val now = Instant.parse("2026-09-21T17:30:00Z")
+
+    private fun allowance(name: String) = ContactAllowance(name, "r", now, now.plusSeconds(3600))
+
+    private fun notification(
+        pkg: String = "com.whatsapp",
+        ongoing: Boolean = false,
+        category: String? = null,
+        names: List<String> = emptyList(),
+        key: String = "0|$pkg|1|null|42"
+    ) = PostedNotification(key, pkg, ongoing, category, names)
+
+    private fun decide(n: PostedNotification, allowances: List<ContactAllowance>) =
+        ContactGateDecider.decide(n, allowances, self)
+
+    @Test
+    fun `with no active allowance the gate is inert and holds nothing`() {
+        assertEquals(GateAction.LET_THROUGH, decide(notification(names = listOf("Spam")), emptyList()))
+    }
+
+    @Test
+    fun `a non-allowed notification is held while quiet is active`() {
+        assertEquals(GateAction.HOLD, decide(notification(names = listOf("Some App")), listOf(allowance("Anna"))))
+    }
+
+    @Test
+    fun `an allowed contact comes through even while quiet, by any of its name fields`() {
+        assertEquals(GateAction.LET_THROUGH, decide(notification(names = listOf("Anna")), listOf(allowance("Anna"))))
+        assertEquals(GateAction.LET_THROUGH, decide(notification(names = listOf("Anna Smith")), listOf(allowance("anna"))))
+        assertEquals(GateAction.LET_THROUGH, decide(notification(names = listOf("Work", "Anna Smith")), listOf(allowance("Anna"))))
+    }
+
+    @Test
+    fun `calls, alarms, ongoing notifications, and this app itself are never held`() {
+        val allowances = listOf(allowance("Anna"))
+        assertEquals(GateAction.LET_THROUGH, decide(notification(category = "call", names = listOf("Unknown")), allowances))
+        assertEquals(GateAction.LET_THROUGH, decide(notification(category = "alarm"), allowances))
+        assertEquals(GateAction.LET_THROUGH, decide(notification(ongoing = true, names = listOf("Spotify")), allowances))
+        assertEquals(GateAction.LET_THROUGH, decide(notification(pkg = self, names = listOf("Phone Parent")), allowances))
+    }
+
+    @Test
+    fun `a notification with no recognisable name is held while quiet is active`() {
+        assertEquals(GateAction.HOLD, decide(notification(names = listOf("  ", "")), listOf(allowance("Anna"))))
+    }
+}

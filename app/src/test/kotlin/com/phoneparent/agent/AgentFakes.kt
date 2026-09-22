@@ -64,6 +64,10 @@ class FakeUsageSource(var summary: UsageSummary? = null) : UsageSource {
     override fun summary(windowStart: Instant, now: Instant): UsageSummary? = summary
 }
 
+class FakeNotificationGateStatus(var available: Boolean = true) : NotificationGateStatus {
+    override fun available(): Boolean = available
+}
+
 class FakeApiKeyStore(private var key: String? = "test-key") : ApiKeyStore {
     override fun get(): String? = key
     override fun set(apiKey: String) {
@@ -126,6 +130,7 @@ class AgentHarness(
     val contacts = FakeContactAllowanceStore()
     val dnd = FakeDnd()
     val usage = FakeUsageSource()
+    val gateStatus = FakeNotificationGateStatus()
     val errors = mutableListOf<String>()
 
     val contextBuilder = ContextBuilder(
@@ -137,6 +142,7 @@ class AgentHarness(
         contacts = contacts,
         log = log,
         policy = DirectPolicyRunner,
+        gateStatus = gateStatus,
         clock = clock::get,
         zone = { zone }
     )
@@ -149,6 +155,7 @@ class AgentHarness(
         log = log,
         contextBuilder = contextBuilder,
         policy = DirectPolicyRunner,
+        gateStatus = gateStatus,
         clock = clock::get,
         zone = { zone },
         onError = { message, _ -> errors += message }

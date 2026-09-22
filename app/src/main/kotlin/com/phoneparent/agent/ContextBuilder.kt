@@ -38,6 +38,7 @@ class ContextBuilder(
     private val contacts: ContactAllowanceStore,
     private val log: GrantLog,
     private val policy: PolicyRunner,
+    private val gateStatus: NotificationGateStatus = NotificationGateStatus.UNAVAILABLE,
     private val clock: () -> Instant = { Instant.now() },
     private val zone: () -> ZoneId = { ZoneId.systemDefault() }
 ) {
@@ -104,6 +105,8 @@ class ContextBuilder(
             )
             append('\n')
 
+            append("Notification gate: ${describeGate(allowances.isNotEmpty())}\n")
+
             val grantable = (snapshot.launchable - snapshot.setup.neverBlocked).map(::describeApp).sorted()
             append("\nBlocked apps you can grant (label = package):\n")
             if (grantable.isEmpty()) append("- none\n")
@@ -143,6 +146,16 @@ class ContextBuilder(
         dnd.describe()
     } catch (e: Exception) {
         "unknown"
+    }
+
+    /**
+     * The ContactGate's state, so the agent knows whether "block everything else" is actually being
+     * enforced. Without the one-time notification-listener grant it can't be, and the agent is told.
+     */
+    private fun describeGate(quietActive: Boolean): String = when {
+        !gateStatus.available() -> "unavailable (notification access not granted in Settings)"
+        quietActive -> "holding non-priority notifications; allowed contacts come through, the rest are batched"
+        else -> "idle (no contacts currently allowed through)"
     }
 
     companion object {
