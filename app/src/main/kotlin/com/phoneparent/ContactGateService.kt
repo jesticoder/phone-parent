@@ -13,6 +13,8 @@ import com.phoneparent.agent.NotificationGateStatus
 import com.phoneparent.agent.PostedNotification
 import com.phoneparent.data.PolicyDatabase
 import com.phoneparent.data.RoomContactAllowanceStore
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
 
 /**
  * The phase-5 ContactGate: a [NotificationListenerService] that, while the agent has a live contact
@@ -39,18 +41,33 @@ class ContactGateService : NotificationListenerService() {
         )
     }
 
+    /**
+     * The gate's read of the (Room) allowance store must run off the main thread — Room forbids
+     * synchronous main-thread queries and would throw on every posted notification, making the gate
+     * fail open and hold nothing. A single background thread also serialises the evaluate/snooze
+     * work, keeping it ordered with the [NotificationGate]'s held-set bookkeeping.
+     */
+    private val worker: ExecutorService = Executors.newSingleThreadExecutor()
+
     override fun onNotificationPosted(sbn: StatusBarNotification, rankingMap: RankingMap) {
         val posted = summarise(sbn) ?: return
-        when (val outcome = gate.evaluate(posted)) {
-            GateOutcome.LetThrough -> Unit
-            is GateOutcome.Hold -> try {
-                snoozeNotification(sbn.key, outcome.delayMs)
-            } catch (e: Exception) {
-                // Couldn't hold it back; forget it so it isn't stuck as "held" and it stays visible.
-                gate.forget(sbn.key)
-                Log.e(TAG, "snoozeNotification failed", e)
+        worker.execute {
+            when (val outcome = gate.evaluate(posted)) {
+                GateOutcome.LetThrough -> Unit
+                is GateOutcome.Hold -> try {
+                    snoozeNotification(sbn.key, outcome.delayMs)
+                } catch (e: Exception) {
+                    // Couldn't hold it back; forget it so it isn't stuck as "held" and it stays visible.
+                    gate.forget(sbn.key)
+                    Log.e(TAG, "snoozeNotification failed", e)
+                }
             }
         }
+    }
+
+    override fun onDestroy() {
+        worker.shutdown()
+        super.onDestroy()
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification, rankingMap: RankingMap, reason: Int) {
