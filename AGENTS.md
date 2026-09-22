@@ -126,6 +126,14 @@ Shut down with `adb emu kill` when done.
   The one exclusion is this app's own package (`LauncherTiles.tilePackages`): it is always
   accessible (pinned) but must never be a tile, or the supervised user could tap into
   `MainActivity` and hand-grant any suspended app.
+- **Settings (display only)**: the gear on `LauncherActivity` opens `SettingsActivity`, which
+  toggles two purely visual `LauncherPrefs` (`app/src/main/kotlin/com/phoneparent/LauncherPrefs.kt`,
+  plain `SharedPreferences`) — layout mode (icon grid, default, vs. plain text list) and grayscale
+  icon rendering (default off, full color). Neither touches `PolicyEngine` or changes which
+  packages `accessiblePackages()` returns, only how the same set is drawn; see the KDoc on
+  `SettingsActivity` for the invariant that it must never grow a path to granting/revoking apps.
+  `SettingsActivity` is not exported and carries no LAUNCHER/HOME filter, same rationale as
+  `MainActivity` above.
 
 ## Agent (phase 4: negotiation)
 
