@@ -54,11 +54,14 @@ data class PostedNotification(
 object ContactGateDecider {
 
     /**
-     * Categories never held, for safety: an incoming call or an alarm must always ring, even while
-     * quiet. Literals rather than `Notification.CATEGORY_*` so this stays free of the framework and
-     * runs under plain JUnit; they mirror those platform constants exactly.
+     * Categories never held: only a real-time demand — an incoming call or an alarm — may pierce
+     * the quiet, because it must ring the instant it happens. Everything else, including calendar
+     * events and reminders, is held and delivered in the batch, not dropped, so nothing is lost:
+     * anything that genuinely cannot be missed should be an alarm. Literals rather than
+     * `Notification.CATEGORY_*` so this stays free of the framework and runs under plain JUnit;
+     * they mirror those platform constants exactly.
      */
-    private val ALWAYS_THROUGH = setOf("call", "alarm", "reminder", "event")
+    private val ALWAYS_THROUGH = setOf("call", "alarm")
 
     fun decide(notification: PostedNotification, allowances: List<ContactAllowance>, selfPackage: String): GateAction {
         if (allowances.isEmpty()) return GateAction.LET_THROUGH
