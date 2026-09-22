@@ -92,6 +92,7 @@ class PhoneParentApplication : Application() {
         val labeler = PackageManagerLabeler(packageManager)
         val dnd = NotificationManagerDnd(getSystemService(NotificationManager::class.java))
         val contacts = RoomContactAllowanceStore(db.contactAllowanceDao())
+        val gateStatus = AndroidNotificationGateStatus(this)
         val grantLog = RoomGrantLog(db.agentLogDao())
         val policyRunner = ExecutorPolicyRunner(policyExecutor)
         val logError: (String, Throwable) -> Unit = { message, throwable -> Log.e(TAG, message, throwable) }
@@ -103,7 +104,8 @@ class PhoneParentApplication : Application() {
             dnd = dnd,
             contacts = contacts,
             log = grantLog,
-            policy = policyRunner
+            policy = policyRunner,
+            gateStatus = gateStatus
         )
         return Negotiator(
             clientFactory = AnthropicMessagesClientFactory(),
@@ -118,6 +120,7 @@ class PhoneParentApplication : Application() {
                 log = grantLog,
                 contextBuilder = contextBuilder,
                 policy = policyRunner,
+                gateStatus = gateStatus,
                 onError = logError
             ),
             log = grantLog,

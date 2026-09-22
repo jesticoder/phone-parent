@@ -67,6 +67,19 @@ class ContextBuilderTest {
     }
 
     @Test
+    fun `the notification gate is reported idle, active, or unavailable`() {
+        val h = AgentHarness()
+
+        assertTrue(h.contextBuilder.situation().contains("Notification gate: idle"))
+
+        h.contacts.add(ContactAllowance("Anna", "text", h.clock.now, h.clock.now.plus(Duration.ofMinutes(30))))
+        assertTrue(h.contextBuilder.situation().contains("Notification gate: holding non-priority notifications"))
+
+        h.gateStatus.available = false
+        assertTrue(h.contextBuilder.situation().contains("Notification gate: unavailable (notification access not granted"))
+    }
+
+    @Test
     fun `usage without usage access is reported unknown, not zero`() {
         val situation = AgentHarness().contextBuilder.situation()
 

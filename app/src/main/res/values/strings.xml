@@ -5,4 +5,6 @@
     <string name="agent_input_hint">e.g. with friends, need Spotify 30 min</string>
     <string name="agent_send">Ask</string>
     <string name="agent_thinking">…</string>
+    <!-- Shown next to Phone Parent in Settings > Notification access (phase 5 ContactGate). -->
+    <string name="contact_gate_label">Phone Parent contact gate</string>
 </resources>
