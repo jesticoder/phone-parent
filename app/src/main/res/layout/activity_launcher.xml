@@ -3,7 +3,8 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
-    android:background="#1C1C1C">
+    android:background="#1C1C1C"
+    android:fitsSystemWindows="true">
 
     <!-- Small, unobtrusive gear to reach SettingsActivity (display prefs only — see
          SettingsActivity's KDoc for why it can never become a policy bypass). -->
