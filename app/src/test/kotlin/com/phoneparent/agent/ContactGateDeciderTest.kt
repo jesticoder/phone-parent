@@ -50,6 +50,13 @@ class ContactGateDeciderTest {
     }
 
     @Test
+    fun `calendar events and reminders are held while quiet is active, not piercing it`() {
+        val allowances = listOf(allowance("Anna"))
+        assertEquals(GateAction.HOLD, decide(notification(category = "event", names = listOf("Dentist")), allowances))
+        assertEquals(GateAction.HOLD, decide(notification(category = "reminder", names = listOf("Buy milk")), allowances))
+    }
+
+    @Test
     fun `a notification with no recognisable name is held while quiet is active`() {
         assertEquals(GateAction.HOLD, decide(notification(names = listOf("  ", "")), listOf(allowance("Anna"))))
     }
