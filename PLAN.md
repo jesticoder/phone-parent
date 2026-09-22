@@ -78,7 +78,7 @@ You can start **now without a phone**: the Android Emulator supports `dpm set-de
 2. **PolicyEngine + grants**: default-deny over all launchable apps, time-boxed grants, and expiry that re-suspends. Persist in Room/DataStore.
 3. **Launcher UI**: become HOME, with a minimal, deliberately boring look (no badges; grayscale icons are an opt-in Settings toggle, default off — full colour).
 4. **Agent**: Claude API tool-use loop (check the `claude-api` skill for the current model/SDK at build time), context builder, grant log.
-5. **ContactGate**: NotificationListenerService plus DND priority senders for "wait for a text/call from X".
+5. **ContactGate**: NotificationListenerService plus DND priority senders for "wait for a text/call from X". **Built** — `ContactGateService` holds and batches everything but allowed contacts while a contact allowance is live; see the ContactGate section of `AGENTS.md`. This is distinct from flexible mode's behavioural monitoring + re-block (above), which is still not built.
 6. **Hardening**: user restrictions (factory reset / safe boot / debugging / install apps), with a separate emergency "unlock code" you write down and keep somewhere else.
 7. **Real device**: buy a Pixel (clean Android, long updates, easy ADB), factory reset, provision, and live with it for 2 weeks.
 
