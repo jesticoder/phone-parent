@@ -1,5 +1,6 @@
 package com.phoneparent
 
+import android.content.Intent
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -13,6 +14,8 @@ import android.widget.RadioGroup
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import com.phoneparent.policy.AndroidDefaultsDeriver
+import com.phoneparent.policy.EmergencyUnlockCode
+import com.phoneparent.policy.EmergencyUnlockRecord
 import com.phoneparent.policy.OperatingMode
 import com.phoneparent.policy.PolicyStoreCorruptException
 import com.phoneparent.policy.PrefillEntry
@@ -120,7 +123,22 @@ class SetupActivity : AppCompatActivity() {
         app.policyExecutor.execute {
             try {
                 app.policyEngine.completeSetup(setup)
-                mainHandler.post { finish() }
+                // Generated once, here, right after the never-blocked list itself is committed:
+                // only the salted hash is ever persisted (EmergencyUnlockStore), and the
+                // plaintext is shown exactly once by EmergencyCodeRevealActivity, passed only via
+                // this Intent extra.
+                val code = EmergencyUnlockCode.generate()
+                val salt = EmergencyUnlockCode.newSalt()
+                app.emergencyUnlockStore.save(
+                    EmergencyUnlockRecord(salt, EmergencyUnlockCode.hash(code, salt), Instant.now())
+                )
+                mainHandler.post {
+                    startActivity(
+                        Intent(this, EmergencyCodeRevealActivity::class.java)
+                            .putExtra(EmergencyCodeRevealActivity.EXTRA_CODE, code)
+                    )
+                    finish()
+                }
             } catch (e: Exception) {
                 Log.e(TAG, "completeSetup failed", e)
                 mainHandler.post {

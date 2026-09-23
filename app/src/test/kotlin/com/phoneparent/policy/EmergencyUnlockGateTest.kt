@@ -1,0 +1,95 @@
+package com.phoneparent.policy
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.Duration
+import java.time.Instant
+
+class EmergencyUnlockGateTest {
+
+    private val now = Instant.parse("2026-01-01T00:00:00Z")
+    private val code = "4821-7705-9034"
+    private val salt = EmergencyUnlockCode.newSalt()
+    private val hash = EmergencyUnlockCode.hash(code, salt)
+
+    private fun freshRecord() = EmergencyUnlockRecord(salt = salt, hash = hash, createdAt = now)
+
+    @Test
+    fun `no record configured is refused without touching any counters`() {
+        val (result, record) = EmergencyUnlockGate.attempt(null, code, now)
+
+        assertEquals(EmergencyUnlockResult.NotConfigured, result)
+        assertNull(record)
+    }
+
+    @Test
+    fun `the correct code succeeds and marks the record unlocked`() {
+        val (result, record) = EmergencyUnlockGate.attempt(freshRecord(), code, now)
+
+        assertEquals(EmergencyUnlockResult.Success, result)
+        assertEquals(now, record?.unlockedAt)
+    }
+
+    @Test
+    fun `a wrong code is refused and increments the failed-attempt counter`() {
+        val (result, record) = EmergencyUnlockGate.attempt(freshRecord(), "0000-0000-0000", now)
+
+        assertEquals(EmergencyUnlockResult.WrongCode(4), result)
+        assertEquals(1, record?.failedAttempts)
+    }
+
+    @Test
+    fun `already-unlocked refuses further attempts, correct code or not`() {
+        val unlocked = freshRecord().copy(unlockedAt = now)
+
+        val (result, _) = EmergencyUnlockGate.attempt(unlocked, code, now.plusSeconds(60))
+
+        assertEquals(EmergencyUnlockResult.AlreadyUnlocked, result)
+    }
+
+    @Test
+    fun `the attempt after the max wrong tries locks out instead of just decrementing`() {
+        var record = freshRecord()
+        repeat(EmergencyUnlockGate.MAX_ATTEMPTS_BEFORE_LOCKOUT - 1) {
+            val (_, updated) = EmergencyUnlockGate.attempt(record, "0000-0000-0000", now)
+            record = updated!!
+        }
+        assertEquals(EmergencyUnlockGate.MAX_ATTEMPTS_BEFORE_LOCKOUT - 1, record.failedAttempts)
+
+        val (result, locked) = EmergencyUnlockGate.attempt(record, "0000-0000-0000", now)
+
+        assertTrue(result is EmergencyUnlockResult.LockedOut)
+        assertEquals(now.plus(EmergencyUnlockGate.LOCKOUT_DURATION), locked?.lockedUntil)
+    }
+
+    @Test
+    fun `a locked-out record refuses even the correct code before the lockout expires`() {
+        val locked = freshRecord().copy(failedAttempts = 5, lockedUntil = now.plus(Duration.ofMinutes(5)))
+
+        val (result, _) = EmergencyUnlockGate.attempt(locked, code, now.plus(Duration.ofMinutes(1)))
+
+        assertEquals(EmergencyUnlockResult.LockedOut(now.plus(Duration.ofMinutes(5))), result)
+    }
+
+    @Test
+    fun `once the lockout window passes, the correct code succeeds again`() {
+        val locked = freshRecord().copy(failedAttempts = 5, lockedUntil = now.plus(Duration.ofMinutes(5)))
+
+        val (result, record) = EmergencyUnlockGate.attempt(locked, code, now.plus(Duration.ofMinutes(6)))
+
+        assertEquals(EmergencyUnlockResult.Success, result)
+        assertEquals(now.plus(Duration.ofMinutes(6)), record?.unlockedAt)
+    }
+
+    @Test
+    fun `a spent lockout resets the counter rather than accumulating toward a longer one`() {
+        val locked = freshRecord().copy(failedAttempts = 5, lockedUntil = now.plus(Duration.ofMinutes(5)))
+
+        val (result, record) = EmergencyUnlockGate.attempt(locked, "0000-0000-0000", now.plus(Duration.ofMinutes(6)))
+
+        assertEquals(EmergencyUnlockResult.WrongCode(4), result)
+        assertEquals(1, record?.failedAttempts)
+    }
+}

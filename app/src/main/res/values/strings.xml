@@ -14,8 +14,29 @@
     <string name="settings_layout_grid">Icon grid</string>
     <string name="settings_layout_list">Text list</string>
     <string name="settings_grayscale_label">Grayscale icons</string>
+    <string name="settings_webblock_label">Blocked websites (WebBlock)</string>
+    <string name="settings_webblock_hint">One domain per line. Blocks the domain and its subdomains at the DNS level in any browser, on top of app-level blocking.</string>
     <string name="settings_done">Done</string>
 
     <!-- Shown next to Phone Parent in Settings > Notification access (phase 5 ContactGate). -->
     <string name="contact_gate_label">Phone Parent contact gate</string>
+
+    <!-- Phase 6: emergency unlock. Reached from LauncherActivity, deliberately separate from the
+         Settings gear — see SettingsActivity's KDoc on why that screen may never gain this path. -->
+    <string name="emergency_unlock_gear">⛔</string>
+    <string name="emergency_unlock_content_description">Emergency unlock</string>
+    <string name="emergency_unlock_title">Emergency unlock</string>
+    <string name="emergency_unlock_body">Entering the code you wrote down at setup removes every restriction and unblocks every app. This cannot be undone from here.</string>
+    <string name="emergency_unlock_input_hint">0000-0000-0000</string>
+    <string name="emergency_unlock_submit">Unlock</string>
+    <string name="emergency_unlock_cancel">Cancel</string>
+    <string name="emergency_unlock_not_configured">No emergency code has been set up.</string>
+    <string name="emergency_unlock_already_unlocked">Emergency unlock has already been used.</string>
+    <string name="emergency_unlock_success">Unlocked. All restrictions have been removed.</string>
+
+    <!-- Shown once, right after first-run setup completes. -->
+    <string name="emergency_code_title">Your emergency unlock code</string>
+    <string name="emergency_code_instructions">Write this code down and keep it somewhere else — not in this phone\'s notes or photos. Entering it later removes every restriction this app applies. It is shown only this once.</string>
+    <string name="emergency_code_confirm">I have written this code down</string>
+    <string name="emergency_code_continue">Continue</string>
 </resources>

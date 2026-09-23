@@ -66,6 +66,19 @@
             android:name=".SettingsActivity"
             android:exported="false" />
 
+        <!-- Phase 6 escape hatch. Reachable from its own control on LauncherActivity, deliberately
+             separate from the Settings gear (see SettingsActivity's KDoc). Not exported: no
+             LAUNCHER/HOME filter, reachable only from inside this app. -->
+        <activity
+            android:name=".EmergencyUnlockActivity"
+            android:exported="false" />
+
+        <!-- Shown exactly once, right after first-run setup completes, to reveal the freshly
+             generated emergency unlock code. Not exported: launched only from SetupActivity. -->
+        <activity
+            android:name=".EmergencyCodeRevealActivity"
+            android:exported="false" />
+
         <receiver
             android:name=".AdminReceiver"
             android:exported="true"
@@ -90,6 +103,18 @@
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter>
                 <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
+        <!-- Phase 6 WebBlock: DNS-level domain blocking, first cut (see the class KDoc for why
+             this is not yet wired with Device Owner's lockdown always-on VPN). BIND_VPN_SERVICE
+             is a system-held permission, restricting binding to the platform's VPN framework. -->
+        <service
+            android:name=".webblock.WebBlockVpnService"
+            android:exported="true"
+            android:permission="android.permission.BIND_VPN_SERVICE">
+            <intent-filter>
+                <action android:name="android.net.VpnService" />
             </intent-filter>
         </service>
 
