@@ -59,6 +59,13 @@
             android:name=".SetupActivity"
             android:exported="false" />
 
+        <!-- Display preferences only (layout mode, grayscale). No LAUNCHER/HOME filter and not
+             exported: reachable only from inside this app (the gear on LauncherActivity), and it
+             has no path to the hand-grant/revoke UI — see SettingsActivity's KDoc. -->
+        <activity
+            android:name=".SettingsActivity"
+            android:exported="false" />
+
         <receiver
             android:name=".AdminReceiver"
             android:exported="true"

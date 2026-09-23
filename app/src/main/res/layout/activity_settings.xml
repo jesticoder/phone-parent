@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- fitsSystemWindows pads the root by the system-bar insets (replacing any padding it has), so
+     the 24dp content padding lives on the inner LinearLayout instead. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#1C1C1C"
+    android:fitsSystemWindows="true">
+
+<LinearLayout
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:padding="24dp">
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="@string/settings_title"
+        android:textColor="#EEEEEE"
+        android:textSize="22sp"
+        android:textStyle="bold"
+        android:layout_marginBottom="24dp" />
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="@string/settings_layout_mode_label"
+        android:textColor="#EEEEEE"
+        android:textSize="16sp"
+        android:textStyle="bold"
+        android:layout_marginBottom="8dp" />
+
+    <RadioGroup
+        android:id="@+id/rgLayoutMode"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="24dp">
+
+        <RadioButton
+            android:id="@+id/rbLayoutGrid"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/settings_layout_grid"
+            android:textColor="#EEEEEE" />
+
+        <RadioButton
+            android:id="@+id/rbLayoutList"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/settings_layout_list"
+            android:textColor="#EEEEEE" />
+
+    </RadioGroup>
+
+    <CheckBox
+        android:id="@+id/cbGrayscale"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="@string/settings_grayscale_label"
+        android:textColor="#EEEEEE"
+        android:layout_marginBottom="24dp" />
+
+    <Button
+        android:id="@+id/btnSettingsDone"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="@string/settings_done" />
+
+</LinearLayout>
+
+</FrameLayout>

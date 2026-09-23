@@ -76,7 +76,7 @@ Beyond the "sparing, on-demand" screen watching described in the appendix, the a
 You can start **now without a phone**: the Android Emulator supports `dpm set-device-owner`.
 1. **Skeleton DPC**: DeviceAdminReceiver, set Device Owner on the emulator, suspend/unsuspend one app from a debug button, block uninstall.
 2. **PolicyEngine + grants**: default-deny over all launchable apps, time-boxed grants, and expiry that re-suspends. Persist in Room/DataStore.
-3. **Launcher UI**: become HOME, with a minimal, deliberately boring look (grayscale, no badges).
+3. **Launcher UI**: become HOME, with a minimal, deliberately boring look (no badges; grayscale icons are an opt-in Settings toggle, default off — full colour).
 4. **Agent**: Claude API tool-use loop (check the `claude-api` skill for the current model/SDK at build time), context builder, grant log.
 5. **ContactGate**: NotificationListenerService plus DND priority senders for "wait for a text/call from X".
 6. **Hardening**: user restrictions (factory reset / safe boot / debugging / install apps), with a separate emergency "unlock code" you write down and keep somewhere else.

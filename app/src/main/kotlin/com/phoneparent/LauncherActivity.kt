@@ -1,5 +1,6 @@
 package com.phoneparent
 
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
@@ -8,6 +9,7 @@ import android.os.Bundle
 import android.util.Log
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.widget.Button
 import android.widget.EditText
 import android.widget.GridLayout
@@ -25,11 +27,16 @@ import com.phoneparent.agent.NegotiationResult
  *
  * Read-only view over [com.phoneparent.policy.PolicyEngine.accessiblePackages]: every package
  * currently allowed (stored never-blocked list plus live grants, which already includes the
- * pinned dialer) gets a grayscale icon and a tap-to-launch row, except this app's own package —
- * see [LauncherTiles]. No badges, counts, or chrome — see AGENTS.md on why the presentation is
- * deliberately boring. This activity itself decides nothing about policy; it only renders what
- * [com.phoneparent.policy.PolicyEngine] already decided, so a suspended app simply never appears
- * here rather than needing its own check.
+ * pinned dialer) gets a tap-to-launch row, except this app's own package — see [LauncherTiles].
+ * No badges, counts, or chrome. This activity itself decides nothing about policy; it only
+ * renders what [com.phoneparent.policy.PolicyEngine] already decided, so a suspended app simply
+ * never appears here rather than needing its own check.
+ *
+ * [LauncherPrefs] (read fresh on every [onResume]) controls two purely visual choices, both a
+ * user setting via the gear -> [SettingsActivity]: layout mode — an icon grid (default) or a
+ * plain text list, both over the exact same [LauncherTiles.tilePackages] set — and whether icons
+ * render in grayscale (default OFF; on is opt-in). Neither setting changes which packages are
+ * offered, only how they're drawn.
  *
  * Phase 4 adds the chat box above the grid: the only way to get a blocked app is to ask the
  * [com.phoneparent.agent.Negotiator] in plain language. Its reply is shown as plain text and the
@@ -47,17 +54,20 @@ class LauncherActivity : AppCompatActivity() {
     private lateinit var tvAgentReply: TextView
     private lateinit var etAgentMessage: EditText
     private lateinit var btnAgentSend: Button
+    private lateinit var tvSettingsGear: TextView
     private val app: PhoneParentApplication by lazy { application as PhoneParentApplication }
+    private val launcherPrefs: LauncherPrefs by lazy { SharedPreferencesLauncherPrefs(applicationContext) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_launcher)
         glApps = findViewById(R.id.glApps)
-        glApps.columnCount = COLUMN_COUNT
         tvAgentReply = findViewById(R.id.tvAgentReply)
         etAgentMessage = findViewById(R.id.etAgentMessage)
         btnAgentSend = findViewById(R.id.btnAgentSend)
+        tvSettingsGear = findViewById(R.id.tvSettingsGear)
         btnAgentSend.setOnClickListener { onAskClicked() }
+        tvSettingsGear.setOnClickListener { startActivity(Intent(this, SettingsActivity::class.java)) }
     }
 
     private fun onAskClicked() {
@@ -105,6 +115,10 @@ class LauncherActivity : AppCompatActivity() {
     private fun renderApps(packages: Set<String>) {
         glApps.removeAllViews()
         val pm = packageManager
+        val layoutMode = launcherPrefs.layoutMode()
+        val grayscaleEnabled = launcherPrefs.grayscale()
+        glApps.columnCount = if (layoutMode == LauncherLayoutMode.LIST) 1 else COLUMN_COUNT
+
         LauncherTiles.tilePackages(packages, packageName)
             .mapNotNull { pkg -> pm.getLaunchIntentForPackage(pkg)?.let { pkg to it } }
             .mapNotNull { (pkg, intent) ->
@@ -112,6 +126,10 @@ class LauncherActivity : AppCompatActivity() {
                     pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
                 } catch (e: PackageManager.NameNotFoundException) {
                     pkg
+                }
+                if (layoutMode == LauncherLayoutMode.LIST) {
+                    // Text-list mode never needs the icon — no icon lookup, no icon rendered.
+                    return@mapNotNull Triple(label, null, intent)
                 }
                 val icon = try {
                     pm.getApplicationIcon(pkg)
@@ -121,10 +139,17 @@ class LauncherActivity : AppCompatActivity() {
                 Triple(label, icon, intent)
             }
             .sortedBy { it.first.lowercase() }
-            .forEach { (label, icon, intent) -> glApps.addView(buildAppTile(label, icon, intent)) }
+            .forEach { (label, icon, intent) ->
+                val row = if (layoutMode == LauncherLayoutMode.LIST) {
+                    buildListRow(label, intent)
+                } else {
+                    buildAppTile(label, icon!!, intent, grayscaleEnabled)
+                }
+                glApps.addView(row)
+            }
     }
 
-    private fun buildAppTile(label: String, icon: Drawable, launchIntent: android.content.Intent): View {
+    private fun buildAppTile(label: String, icon: Drawable, launchIntent: Intent, grayscaleEnabled: Boolean): View {
         val tile = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
@@ -139,7 +164,7 @@ class LauncherActivity : AppCompatActivity() {
         }
 
         val iconView = ImageView(this).apply {
-            setImageDrawable(grayscale(icon))
+            setImageDrawable(if (grayscaleEnabled) grayscale(icon) else icon)
             layoutParams = LinearLayout.LayoutParams(144, 144)
         }
 
@@ -156,7 +181,23 @@ class LauncherActivity : AppCompatActivity() {
         return tile
     }
 
-    /** Deliberately boring: no color, no badges — see AGENTS.md. */
+    /** Text-list mode: a plain, tap-to-launch app name, no icon. */
+    private fun buildListRow(label: String, launchIntent: Intent): View =
+        TextView(this).apply {
+            text = label
+            setTextColor(0xFFCCCCCC.toInt())
+            textSize = 18f
+            setPadding(16, 24, 16, 24)
+            layoutParams = GridLayout.LayoutParams().apply {
+                width = ViewGroup.LayoutParams.MATCH_PARENT
+                columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
+            }
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { startActivity(launchIntent) }
+        }
+
+    /** Saturation-0 icon, applied only when the owner opts into [LauncherPrefs.grayscale]. */
     private fun grayscale(icon: Drawable): Drawable {
         val grayscaled = icon.mutate()
         val matrix = ColorMatrix().apply { setSaturation(0f) }

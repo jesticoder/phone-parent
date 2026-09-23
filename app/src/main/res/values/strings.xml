@@ -5,4 +5,14 @@
     <string name="agent_input_hint">e.g. with friends, need Spotify 30 min</string>
     <string name="agent_send">Ask</string>
     <string name="agent_thinking">…</string>
+
+    <!-- Settings: display preferences only (layout mode, grayscale) — see SettingsActivity. -->
+    <string name="settings_gear">⚙</string>
+    <string name="settings_content_description">Settings</string>
+    <string name="settings_title">Settings</string>
+    <string name="settings_layout_mode_label">Layout</string>
+    <string name="settings_layout_grid">Icon grid</string>
+    <string name="settings_layout_list">Text list</string>
+    <string name="settings_grayscale_label">Grayscale icons</string>
+    <string name="settings_done">Done</string>
 </resources>
