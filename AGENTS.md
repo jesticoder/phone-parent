@@ -168,6 +168,9 @@ Shut down with `adb emu kill` when done.
   notification's own re-post is recognised by its key and let through, so an allowance expiring
   mid-hold never strands it. Don't move the decision into the service or add a second timer —
   allowance expiry is the only clock.
+- **Known limitation**: group summaries are always let through (snoozing one would hide an allowed
+  contact's child with it), so a summary posted after a held child can show held senders'
+  previews. Proper handling needs group tracking in `NotificationGate`; deferred.
 - **Privacy**: notification contents and contact names are read and matched *locally*; nothing new
   leaves the phone (PLAN.md table). The agent only ever sees the gate's availability line and the
   allowance summaries `ContextBuilder` already sends.
