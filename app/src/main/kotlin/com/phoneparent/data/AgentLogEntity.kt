@@ -22,8 +22,8 @@ data class AgentLogEntity(
 
 /**
  * A time-boxed "let this contact reach me" allowance made by the agent's allow_contact tool.
- * Phase 4 only records it (and widens DND priority senders where it can); phase 5's ContactGate
- * reads the live rows to filter notifications per contact.
+ * The ContactGate reads the live rows to filter notifications per contact; see
+ * [com.phoneparent.agent.ContactAllowanceStore].
  */
 @Entity(tableName = "contact_allowances", indices = [Index("expiresAtEpochMs")])
 data class ContactAllowanceEntity(

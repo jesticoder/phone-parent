@@ -15,4 +15,7 @@
     <string name="settings_layout_list">Text list</string>
     <string name="settings_grayscale_label">Grayscale icons</string>
     <string name="settings_done">Done</string>
+
+    <!-- Shown next to Phone Parent in Settings > Notification access (phase 5 ContactGate). -->
+    <string name="contact_gate_label">Phone Parent contact gate</string>
 </resources>

@@ -78,6 +78,21 @@
             </intent-filter>
         </receiver>
 
+        <!-- Phase 5 ContactGate. The system holds BIND_NOTIFICATION_LISTENER_SERVICE and binds this
+             only after the one-time notification-access grant in Settings; until then it never runs
+             and the agent is told the gate is unavailable. exported="false" per the platform's own
+             NotificationListenerService reference: the BIND permission, not export, is what lets the
+             system reach it, and nothing else may. -->
+        <service
+            android:name=".ContactGateService"
+            android:exported="false"
+            android:label="@string/contact_gate_label"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
         <receiver
             android:name=".receivers.ExpiryReceiver"
             android:exported="false" />

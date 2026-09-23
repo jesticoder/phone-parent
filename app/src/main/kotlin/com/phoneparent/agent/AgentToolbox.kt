@@ -35,6 +35,7 @@ class AgentToolbox(
     private val log: GrantLog,
     private val contextBuilder: ContextBuilder,
     private val policy: PolicyRunner,
+    private val gateStatus: NotificationGateStatus = NotificationGateStatus.UNAVAILABLE,
     private val clock: () -> Instant = { Instant.now() },
     private val zone: () -> ZoneId = { ZoneId.systemDefault() },
     private val onError: (String, Throwable) -> Unit = { _, _ -> }
@@ -109,12 +110,16 @@ class AgentToolbox(
 
         contacts.add(ContactAllowance(name, reason, now, expiresAt))
         val dndEffect = dnd.letContactsThrough()
+        val gateEffect = if (gateStatus.available()) {
+            "The contact gate will hold non-priority notifications and let $name through until then."
+        } else {
+            "The contact gate is off (notification access not granted in Settings), so everyone else is not held back — tell the user."
+        }
         log.append(
             LogEntry(now, negotiationId, LogKind.CONTACT_ALLOWED, "$name for $minutes min (reason: $reason)")
         )
         return ToolOutcome(
-            "Recorded: $name may reach the user until ${formatTime(expiresAt)}. $dndEffect " +
-                "Holding back everyone else per contact is not available on this phone yet."
+            "Recorded: $name may reach the user until ${formatTime(expiresAt)}. $dndEffect $gateEffect"
         )
     }
 

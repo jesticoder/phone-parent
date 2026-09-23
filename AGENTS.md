@@ -152,13 +152,42 @@ Shut down with `adb emu kill` when done.
   usage summary, log). Keep anything clock- or state-dependent out of `profile`, or caching
   silently stops. Only summaries leave the phone (PLAN.md privacy table).
 - Grant/claim log: Room `agent_log` (append-only, `data/RoomGrantLog`); `contact_allowances` is
-  the phase-5 ContactGate seam (phase 4 only records + widens DND priority senders to contacts).
+  what the ContactGate reads (below); `PriorityDnd` also widens DND priority senders to contacts.
   DB is v3 (`MIGRATION_2_3`). Both modes negotiate time-boxed grants; FLEXIBLE adds the goals.
 - API key: `EncryptedApiKeyStore` (EncryptedSharedPreferences), entered on the adb-only
   `MainActivity`. Usage summary needs usage access and DND needs notification-policy access —
   both one-time Settings approvals; without them the agent is told "unknown"/gets a tool error.
 - Tests drive the real SDK against OkHttp `MockWebServer` (`agent/NegotiatorTest`) with fakes in
   `agent/AgentFakes.kt` (`AgentHarness`). Never make live API calls from tests.
+
+## ContactGate (phase 5: notification holding)
+
+- `ContactGateService` (`app/src/main/kotlin/com/phoneparent/ContactGateService.kt`) is the
+  `NotificationListenerService`. "Quiet" is defined as *any active `contact_allowances` row* — so
+  the gate reuses `ContactAllowanceStore.active(now)` and owns no expiry of its own. While quiet,
+  it holds every notification back except from an allowed contact (and calls/alarms/ongoing/group
+  summaries/this app), delivering the held ones as a batch; with no active allowance it is inert
+  and the platform's DND alone governs silencing. It does the per-person filtering `PriorityDnd` can't.
+- **Decision is off-device and unit-tested**: pure rule `ContactGateDecider.decide()` in
+  `agent/ContactGate.kt`; stateful batching in `agent/NotificationGate.kt` (`NotificationGate`,
+  behind the plain `evaluate()`/`forget()` seam). The service only extracts a `PostedNotification`
+  from the `StatusBarNotification` and carries out the `GateOutcome` via `snoozeNotification`.
+  Batching = snoozing all holds to a shared release instant (`DEFAULT_BATCH_INTERVAL`, 15 min); a held
+  notification's own re-post is recognised by its key (only near its release instant, so a stale
+  key can't wave a fresh post through) and let through, so an allowance expiring mid-hold never
+  strands it. Don't move the decision into the service or add a second timer —
+  allowance expiry is the only clock.
+- **Known limitation**: group summaries are always let through (snoozing one would hide an allowed
+  contact's child with it), so a summary posted after a held child can show held senders'
+  previews. Proper handling needs group tracking in `NotificationGate`; deferred.
+- **Privacy**: notification contents and contact names are read and matched *locally*; nothing new
+  leaves the phone (PLAN.md table). The agent only ever sees the gate's availability line and the
+  allowance summaries `ContextBuilder` already sends.
+- **Access is a one-time Settings grant** (notification-listener access; manifest declares the
+  service with `BIND_NOTIFICATION_LISTENER_SERVICE` + the `NotificationListenerService` intent
+  filter, `exported="false"`). Absence degrades like usage/DND access: the system never binds the
+  service, `AndroidNotificationGateStatus` reports unavailable, and `ContextBuilder` /
+  `allow_contact`'s result tell the agent so it can warn the user. Nothing crashes.
 
 ## Maintaining this file
 
