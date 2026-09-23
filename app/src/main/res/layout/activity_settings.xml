@@ -1,9 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<!-- fitsSystemWindows pads the root by the system-bar insets (replacing any padding it has), so
+     the 24dp content padding lives on the inner LinearLayout instead. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#1C1C1C"
+    android:fitsSystemWindows="true">
+
+<LinearLayout
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
-    android:background="#1C1C1C"
     android:padding="24dp">
 
     <TextView
@@ -61,3 +68,5 @@
         android:text="@string/settings_done" />
 
 </LinearLayout>
+
+</FrameLayout>
