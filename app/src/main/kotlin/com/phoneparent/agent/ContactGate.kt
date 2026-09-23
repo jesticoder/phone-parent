@@ -41,14 +41,20 @@ data class PostedNotification(
     /** The platform `Notification.category` string, or null. */
     val category: String?,
     /** Names/handles pulled locally from the notification (title, conversation title, people). */
-    val candidateNames: List<String>
+    val candidateNames: List<String>,
+    /**
+     * A group summary is never held: snoozing it snoozes its whole group, allowed children included.
+     * Its children are gated one by one, and the platform hides the summary with its last child.
+     */
+    val isGroupSummary: Boolean = false
 )
 
 /**
  * The pure "hold vs let through" rule, with no Android or clock dependency so the JUnit tests
  * drive it directly. "Quiet" is active exactly when the agent has a live contact allowance in
  * effect: [decide] holds back everything the user hasn't asked to keep hearing from, and lets an
- * allowed contact — plus calls, alarms, ongoing notifications, and this app itself — through.
+ * allowed contact — plus calls, alarms, ongoing notifications, group summaries, and this app
+ * itself — through.
  * With no active allowance the gate does nothing, so DND alone governs silencing.
  */
 object ContactGateDecider {
@@ -67,6 +73,7 @@ object ContactGateDecider {
         if (allowances.isEmpty()) return GateAction.LET_THROUGH
         if (notification.packageName == selfPackage) return GateAction.LET_THROUGH
         if (notification.isOngoing) return GateAction.LET_THROUGH
+        if (notification.isGroupSummary) return GateAction.LET_THROUGH
         if (notification.category in ALWAYS_THROUGH) return GateAction.LET_THROUGH
         if (matchesAllowedContact(notification, allowances)) return GateAction.LET_THROUGH
         return GateAction.HOLD
