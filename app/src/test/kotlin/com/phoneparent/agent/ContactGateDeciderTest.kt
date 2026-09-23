@@ -68,4 +68,21 @@ class ContactGateDeciderTest {
     fun `a notification with no recognisable name is held while quiet is active`() {
         assertEquals(GateAction.HOLD, decide(notification(names = listOf("  ", "")), listOf(allowance("Anna"))))
     }
+
+    @Test
+    fun `an allowance matches whole words only, not a name that merely contains it`() {
+        val allowances = listOf(allowance("Anna"))
+        assertEquals(GateAction.HOLD, decide(notification(names = listOf("Hannah")), allowances))
+        assertEquals(GateAction.HOLD, decide(notification(names = listOf("Joanna")), allowances))
+        assertEquals(GateAction.HOLD, decide(notification(names = listOf("Moments you missed")), listOf(allowance("Mom"))))
+        assertEquals(GateAction.LET_THROUGH, decide(notification(names = listOf("Smith, Anna")), allowances))
+    }
+
+    @Test
+    fun `a multi-word allowance must appear as consecutive whole words in one name`() {
+        val allowances = listOf(allowance("Anna Smith"))
+        assertEquals(GateAction.LET_THROUGH, decide(notification(names = listOf("anna  smith (work)")), allowances))
+        assertEquals(GateAction.HOLD, decide(notification(names = listOf("Anna Jones Smith")), allowances))
+        assertEquals(GateAction.HOLD, decide(notification(names = listOf("Anna", "Smith")), allowances))
+    }
 }

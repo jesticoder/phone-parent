@@ -69,6 +69,8 @@ object ContactGateDecider {
      */
     private val ALWAYS_THROUGH = setOf("call", "alarm")
 
+    private val NON_WORD = Regex("[^\\p{L}\\p{N}]+")
+
     fun decide(notification: PostedNotification, allowances: List<ContactAllowance>, selfPackage: String): GateAction {
         if (allowances.isEmpty()) return GateAction.LET_THROUGH
         if (notification.packageName == selfPackage) return GateAction.LET_THROUGH
@@ -80,18 +82,23 @@ object ContactGateDecider {
     }
 
     /**
-     * A deliberately forgiving name match: an allowance for "Anna" lets through a notification
-     * whose title is "Anna" or "Anna Smith". A held notification only delays; a false hold costs
-     * a batch interval, a false let-through defeats the gate, so this leans toward letting through.
+     * A whole-word name match: an allowance for "Anna" lets through a notification whose title is
+     * "Anna" or "Anna Smith", but not "Hannah" or "Joanna". Names are compared as lowercase words
+     * split on anything that isn't a letter or digit, and the allowance's words must appear
+     * consecutively in one candidate name. A held notification only delays — a false hold costs a
+     * batch interval, while a false let-through defeats the gate — so this leans toward holding.
      */
     private fun matchesAllowedContact(notification: PostedNotification, allowances: List<ContactAllowance>): Boolean {
-        val names = notification.candidateNames.map { it.trim().lowercase() }.filter { it.isNotEmpty() }
+        val names = notification.candidateNames.map(::words).filter { it.isNotEmpty() }
         if (names.isEmpty()) return false
         return allowances.any { allowance ->
-            val target = allowance.contactName.trim().lowercase()
-            target.isNotEmpty() && names.any { it.contains(target) }
+            val target = words(allowance.contactName)
+            target.isNotEmpty() && names.any { name -> name.windowed(target.size).any { it == target } }
         }
     }
+
+    private fun words(name: String): List<String> =
+        name.lowercase().split(NON_WORD).filter { it.isNotEmpty() }
 }
 
 /**
