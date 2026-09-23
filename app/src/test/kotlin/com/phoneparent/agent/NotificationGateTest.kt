@@ -86,6 +86,27 @@ class NotificationGateTest {
     }
 
     @Test
+    fun `a held key cancelled while snoozed can't let a fresh post of the same key through`() {
+        allow("Anna")
+        val g = gate()
+        g.evaluate(notification("k")) // held; the app then cancels it while snoozed, unseen by the listener
+
+        // A fresh post reusing the key before the batch release is gated, not taken for the re-post.
+        clock.now = clock.now.plus(Duration.ofMinutes(5))
+        assertTrue(g.evaluate(notification("k")) is GateOutcome.Hold)
+    }
+
+    @Test
+    fun `a stale held key is not taken for the re-post long after its release`() {
+        allow("Anna")
+        val g = gate()
+        g.evaluate(notification("k")) // cancelled while snoozed, so it never re-posts at release
+
+        clock.now = clock.now.plus(interval).plus(Duration.ofMinutes(20))
+        assertTrue(g.evaluate(notification("k")) is GateOutcome.Hold)
+    }
+
+    @Test
     fun `an unreadable allowance store fails open instead of silencing`() {
         val throwing = object : ContactAllowanceStore {
             override fun add(allowance: ContactAllowance) = Unit
