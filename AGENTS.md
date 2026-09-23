@@ -157,16 +157,17 @@ Shut down with `adb emu kill` when done.
 - `ContactGateService` (`app/src/main/kotlin/com/phoneparent/ContactGateService.kt`) is the
   `NotificationListenerService`. "Quiet" is defined as *any active `contact_allowances` row* — so
   the gate reuses `ContactAllowanceStore.active(now)` and owns no expiry of its own. While quiet,
-  it holds every notification back except from an allowed contact (and calls/alarms/ongoing/group summaries/this
-  app), delivering the held ones as a batch; with no active allowance it is inert and the
-  platform's DND alone governs silencing. It does the per-person filtering `PriorityDnd` can't.
+  it holds every notification back except from an allowed contact (and calls/alarms/ongoing/group
+  summaries/this app), delivering the held ones as a batch; with no active allowance it is inert
+  and the platform's DND alone governs silencing. It does the per-person filtering `PriorityDnd` can't.
 - **Decision is off-device and unit-tested**: pure rule `ContactGateDecider.decide()` in
   `agent/ContactGate.kt`; stateful batching in `agent/NotificationGate.kt` (`NotificationGate`,
   behind the plain `evaluate()`/`forget()` seam). The service only extracts a `PostedNotification`
   from the `StatusBarNotification` and carries out the `GateOutcome` via `snoozeNotification`.
   Batching = snoozing all holds to a shared release instant (`DEFAULT_BATCH_INTERVAL`, 15 min); a held
-  notification's own re-post is recognised by its key and let through, so an allowance expiring
-  mid-hold never strands it. Don't move the decision into the service or add a second timer —
+  notification's own re-post is recognised by its key (only near its release instant, so a stale
+  key can't wave a fresh post through) and let through, so an allowance expiring mid-hold never
+  strands it. Don't move the decision into the service or add a second timer —
   allowance expiry is the only clock.
 - **Known limitation**: group summaries are always let through (snoozing one would hide an allowed
   contact's child with it), so a summary posted after a held child can show held senders'
