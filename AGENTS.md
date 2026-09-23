@@ -118,8 +118,8 @@ Shut down with `adb emu kill` when done.
   HOME, a LAUNCHER filter would surface a tile into the hand-grant/revoke UI (a supervised
   tap-path to defeat the policy). It stays `exported` and reachable only via
   `adb shell am start -n com.phoneparent/.MainActivity`.
-- It renders a read-only, deliberately boring (grayscale icons via saturation-0 `ColorMatrix`,
-  no badges/chrome) grid over `PolicyEngine.accessiblePackages()` — the same
+- It renders a read-only, deliberately boring (no badges/chrome) grid or list over
+  `PolicyEngine.accessiblePackages()` — the same
   `PolicyDecider.decide()` decision `reconcile()` applies (stored never-blocked list, which
   already includes the pinned dialer, plus live grants), just read instead of enforced. Do not
   add a second whitelist or re-derive access here; `accessiblePackages()` is the only source.

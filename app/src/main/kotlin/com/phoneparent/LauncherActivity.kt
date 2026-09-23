@@ -197,7 +197,7 @@ class LauncherActivity : AppCompatActivity() {
             setOnClickListener { startActivity(launchIntent) }
         }
 
-    /** Deliberately boring: no color, no badges — see AGENTS.md. */
+    /** Saturation-0 icon, applied only when the owner opts into [LauncherPrefs.grayscale]. */
     private fun grayscale(icon: Drawable): Drawable {
         val grayscaled = icon.mutate()
         val matrix = ColorMatrix().apply { setSaturation(0f) }
