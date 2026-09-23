@@ -157,7 +157,7 @@ Shut down with `adb emu kill` when done.
 - `ContactGateService` (`app/src/main/kotlin/com/phoneparent/ContactGateService.kt`) is the
   `NotificationListenerService`. "Quiet" is defined as *any active `contact_allowances` row* — so
   the gate reuses `ContactAllowanceStore.active(now)` and owns no expiry of its own. While quiet,
-  it holds every notification back except from an allowed contact (and calls/alarms/ongoing/this
+  it holds every notification back except from an allowed contact (and calls/alarms/ongoing/group summaries/this
   app), delivering the held ones as a batch; with no active allowance it is inert and the
   platform's DND alone governs silencing. It does the per-person filtering `PriorityDnd` can't.
 - **Decision is off-device and unit-tested**: pure rule `ContactGateDecider.decide()` in

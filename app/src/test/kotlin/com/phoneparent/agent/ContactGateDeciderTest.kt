@@ -17,8 +17,9 @@ class ContactGateDeciderTest {
         ongoing: Boolean = false,
         category: String? = null,
         names: List<String> = emptyList(),
-        key: String = "0|$pkg|1|null|42"
-    ) = PostedNotification(key, pkg, ongoing, category, names)
+        key: String = "0|$pkg|1|null|42",
+        groupSummary: Boolean = false
+    ) = PostedNotification(key, pkg, ongoing, category, names, groupSummary)
 
     private fun decide(n: PostedNotification, allowances: List<ContactAllowance>) =
         ContactGateDecider.decide(n, allowances, self)
@@ -47,6 +48,13 @@ class ContactGateDeciderTest {
         assertEquals(GateAction.LET_THROUGH, decide(notification(category = "alarm"), allowances))
         assertEquals(GateAction.LET_THROUGH, decide(notification(ongoing = true, names = listOf("Spotify")), allowances))
         assertEquals(GateAction.LET_THROUGH, decide(notification(pkg = self, names = listOf("Phone Parent")), allowances))
+    }
+
+    @Test
+    fun `a group summary is never held, so snoozing it can't take an allowed contact's child with it`() {
+        val allowances = listOf(allowance("Anna"))
+        assertEquals(GateAction.LET_THROUGH, decide(notification(groupSummary = true, names = listOf("3 new messages")), allowances))
+        assertEquals(GateAction.HOLD, decide(notification(names = listOf("3 new messages")), allowances))
     }
 
     @Test

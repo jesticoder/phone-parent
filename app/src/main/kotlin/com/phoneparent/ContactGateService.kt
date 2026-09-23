@@ -45,7 +45,8 @@ class ContactGateService : NotificationListenerService() {
      * The gate's read of the (Room) allowance store must run off the main thread — Room forbids
      * synchronous main-thread queries and would throw on every posted notification, making the gate
      * fail open and hold nothing. A single background thread also serialises the evaluate/snooze
-     * work, keeping it ordered with the [NotificationGate]'s held-set bookkeeping.
+     * work and every [NotificationGate.forget], keeping them ordered with the gate's held-set
+     * bookkeeping.
      */
     private val worker: ExecutorService = Executors.newSingleThreadExecutor()
 
@@ -73,7 +74,7 @@ class ContactGateService : NotificationListenerService() {
     override fun onNotificationRemoved(sbn: StatusBarNotification, rankingMap: RankingMap, reason: Int) {
         // Our own snooze removes the notification too; ignore that, or its re-post looks fresh and
         // would be held forever. Any other removal (user dismissed, app cancelled) clears tracking.
-        if (reason != REASON_SNOOZED) gate.forget(sbn.key)
+        if (reason != REASON_SNOOZED) worker.execute { gate.forget(sbn.key) }
     }
 
     private fun summarise(sbn: StatusBarNotification): PostedNotification? = try {
@@ -83,7 +84,8 @@ class ContactGateService : NotificationListenerService() {
             packageName = sbn.packageName,
             isOngoing = sbn.isOngoing,
             category = notification.category,
-            candidateNames = candidateNames(notification)
+            candidateNames = candidateNames(notification),
+            isGroupSummary = (notification.flags and Notification.FLAG_GROUP_SUMMARY) != 0
         )
     } catch (e: Exception) {
         Log.e(TAG, "Reading a posted notification failed", e)
