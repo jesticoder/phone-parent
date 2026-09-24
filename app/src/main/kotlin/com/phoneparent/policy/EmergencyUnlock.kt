@@ -57,6 +57,13 @@ object EmergencyUnlockGate {
     const val MAX_ATTEMPTS_BEFORE_LOCKOUT = 5
     val LOCKOUT_DURATION: Duration = Duration.ofMinutes(5)
 
+    /** Whether the phase-6 user restrictions should be in force: only once setup is complete
+     *  *and* an unlock code exists to lift them again, and never after that code has been used.
+     *  Before setup there is no code yet, so restricting then (debugging off, no factory reset)
+     *  would leave no way out at all. */
+    fun restrictionsApply(isSetUp: Boolean, record: EmergencyUnlockRecord?): Boolean =
+        isSetUp && record != null && record.unlockedAt == null
+
     fun attempt(
         record: EmergencyUnlockRecord?,
         submittedCode: String,

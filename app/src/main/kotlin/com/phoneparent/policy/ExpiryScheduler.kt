@@ -4,6 +4,8 @@ import android.app.AlarmManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.os.SystemClock
+import java.time.Duration
 import java.time.Instant
 
 /**
@@ -18,18 +20,26 @@ interface ExpiryScheduler {
     fun cancel(batchId: String)
 }
 
+/**
+ * [clock] must be the same effective clock PolicyEngine stamps `expiresAt` with
+ * ([MonotonicClock.now]). The alarm is armed on the elapsed-realtime timeline as "that much time
+ * from now", not as an RTC wall-clock instant: a wall clock wound behind the effective clock
+ * would otherwise defer an RTC alarm by exactly the rollback.
+ */
 class AlarmManagerExpiryScheduler(
     private val context: Context,
+    private val clock: () -> Instant,
     private val alarmManager: AlarmManager = context.getSystemService(AlarmManager::class.java)
 ) : ExpiryScheduler {
 
     override fun arm(batchId: String, expiresAt: Instant) {
         val pendingIntent = pendingIntentFor(batchId)
+        val delayMillis = Duration.between(clock(), expiresAt).toMillis().coerceAtLeast(0)
         // Exact + allow-while-idle: a grant's expiry must fire even under Doze, and "close
         // enough" would violate the "never extend" guarantee this mechanism exists for.
         alarmManager.setExactAndAllowWhileIdle(
-            AlarmManager.RTC_WAKEUP,
-            expiresAt.toEpochMilli(),
+            AlarmManager.ELAPSED_REALTIME_WAKEUP,
+            SystemClock.elapsedRealtime() + delayMillis,
             pendingIntent
         )
     }

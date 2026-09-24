@@ -195,9 +195,12 @@ Shut down with `adb emu kill` when done.
   holds the fixed set (`DISALLOW_FACTORY_RESET`, `SAFE_BOOT`, `DEBUGGING_FEATURES`, `APPS_CONTROL`,
   `INSTALL_APPS`, `ADD_USER`, `CONFIG_DATE_TIME`) and applies/clears them via `DevicePolicyManager`.
   `PhoneParentApplication.performDeviceOwnerStartupTasks()` — the one method both `onCreate()` and
-  `BootReceiver` call — (re-)applies them every start unless the emergency unlock has already fired;
+  `BootReceiver` call, and `SetupActivity` right after setup — (re-)applies them every start once
+  setup and the unlock code exist and until the emergency unlock fires
+  (`EmergencyUnlockGate.restrictionsApply`; never before setup, which would leave no way out);
   `addUserRestriction` no-ops if already set, so this needs no separate "already applied" check.
-- **Emergency unlock code**: generated once by `SetupActivity` right after `completeSetup()`,
+- **Emergency unlock code**: generated once by `SetupActivity` just before `completeSetup()` (so a
+  failed save can't leave setup done with no code),
   shown exactly once by `EmergencyCodeRevealActivity` (plaintext passed only via an Intent extra,
   confirmation checkbox gates the only way past the screen), and immediately hashed
   (`EmergencyUnlockCode`, PBKDF2WithHmacSHA256 + a random salt) into `EmergencyUnlockStore` — the
@@ -206,30 +209,34 @@ Shut down with `adb emu kill` when done.
   KDoc on why that screen may never gain this path), calls the pure `EmergencyUnlockGate.attempt()`
   for verification and rate limiting (lockout after `MAX_ATTEMPTS_BEFORE_LOCKOUT` wrong tries).
   On success it calls `PhoneParentApplication.applyEmergencyUnlock()`, which clears every
-  `UserRestrictions` entry and reconciles: `PolicyEngine`'s `isEmergencyUnlocked` seam then makes
+  `UserRestrictions` entry, turns WebBlock off, and reconciles: `PolicyEngine`'s `isEmergencyUnlocked` seam then makes
   `reconcile()`/`accessiblePackages()` unsuspend every launchable package instead of deciding
   against the stored list — together, "removes all restrictions" per PLAN.md's verification. This
   is one-way (`EmergencyUnlockRecord.unlockedAt`), not a temporary grant.
-- **Clock rollback**: expiry is wall-clock based (`Grant.isActiveAt`, `AlarmManagerExpiryScheduler`'s
-  RTC_WAKEUP alarms), so winding the system clock back defers both the alarm and every
-  reconciliation check, extending a grant indefinitely with no signal. `DISALLOW_CONFIG_DATE_TIME`
+- **Clock rollback**: expiry is wall-clock based (`Grant.isActiveAt`), so winding the system clock
+  back would defer an RTC alarm and every reconciliation check, extending a grant indefinitely
+  with no signal. `DISALLOW_CONFIG_DATE_TIME`
   (above) is the primary defense; `MonotonicClock` (`policy/MonotonicClock.kt`) is the cross-check
   for whenever that restriction doesn't apply (before setup, or after an emergency unlock clears
   it). It wraps `Instant.now()` as PolicyEngine's `clock` — nothing in `PolicyEngine`/`Grant`
   itself changed — so the effective time is always the later of the raw wall clock and "the last
   known-good reading plus however much `SystemClock.elapsedRealtime()` has genuinely ticked since
-  then": a backward wall-clock jump can end a grant early but never extend one. A reboot resets
+  then": a backward wall-clock jump can end a grant early but never extend one.
+  `AlarmManagerExpiryScheduler` takes the same clock and arms `ELAPSED_REALTIME_WAKEUP` at "expiry
+  minus effective now" from now, so the alarm isn't deferred either. A reboot resets
   `elapsedRealtime()`, so a negative delta against the persisted anchor (`ClockAnchorStore`, plain
   SharedPreferences) means a reboot happened, not that time ran backward, and the effective clock
   holds at its last known-good reading until a fresh anchor is established in the new boot session.
   See the KDoc on `MonotonicClock.now()`.
 - **WebBlock**: `webblock/WebBlockVpnService` is a first cut, DNS-level only (PLAN.md: "no TLS
-  inspection"). It routes only the upstream DNS server's address through the tun interface (not
-  `0.0.0.0/0`), so it never needs a generic TCP/UDP passthrough relay for ordinary traffic — that
+  inspection"). It routes only DNS through the tun (a virtual resolver address, distinct from the
+  tun's own address, plus the upstream's; not `0.0.0.0/0`), so it never needs a generic TCP/UDP passthrough relay for ordinary traffic — that
   traffic stays on the normal network path untouched. `webblock/DnsPacket` (pure, unit-tested) does
   all IPv4/UDP/DNS parsing and building; `webblock/BlockList` (pure, unit-tested) does the
-  domain/subdomain matching; the blocklist itself is configured in `SettingsActivity` and stored by
-  `webblock/WebBlockPrefs`. `PhoneParentApplication` activates it as an always-on VPN via
+  domain/subdomain matching; the blocklist is configured in `SettingsActivity`, stored by
+  `webblock/WebBlockPrefs`, and re-read per query. `webblock/WebBlockController` (unit-tested) owns
+  the rules: the list is add-only after setup (removal only via the emergency unlock, which also
+  turns WebBlock off), and it's activated as an always-on VPN via
   `DevicePolicyManager.setAlwaysOnVpnPackage` once a blocklist is configured (no user consent
   dialog needed under Device Owner) — but **not yet with lockdown**: lockdown forces all traffic
   through the tun, and a DNS-only route would leave every non-DNS packet with nowhere to go.

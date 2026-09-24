@@ -8,7 +8,8 @@ package com.phoneparent.webblock
  * browser or app actually resolves the sites people mean to name.
  */
 class BlockList(domains: Set<String>) {
-    private val domains: Set<String> = domains.mapNotNullTo(mutableSetOf()) { normalize(it).ifEmpty { null } }
+    /** The normalized (lowercased, trailing-dot-free, non-empty) domains this list blocks. */
+    val domains: Set<String> = domains.mapNotNullTo(mutableSetOf()) { normalize(it).ifEmpty { null } }
 
     fun isBlocked(queryName: String): Boolean {
         val name = normalize(queryName)

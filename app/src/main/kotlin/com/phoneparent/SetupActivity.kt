@@ -122,16 +122,18 @@ class SetupActivity : AppCompatActivity() {
         btnConfirmSetup.isEnabled = false
         app.policyExecutor.execute {
             try {
-                app.policyEngine.completeSetup(setup)
-                // Generated once, here, right after the never-blocked list itself is committed:
-                // only the salted hash is ever persisted (EmergencyUnlockStore), and the
-                // plaintext is shown exactly once by EmergencyCodeRevealActivity, passed only via
-                // this Intent extra.
+                // Generated once, here, just before the never-blocked list itself is committed, so
+                // setup can never be complete without a code (a retry after a failed
+                // completeSetup just replaces it): only the salted hash is ever persisted
+                // (EmergencyUnlockStore), and the plaintext is shown exactly once by
+                // EmergencyCodeRevealActivity, passed only via this Intent extra.
                 val code = EmergencyUnlockCode.generate()
                 val salt = EmergencyUnlockCode.newSalt()
                 app.emergencyUnlockStore.save(
                     EmergencyUnlockRecord(salt, EmergencyUnlockCode.hash(code, salt), Instant.now())
                 )
+                app.policyEngine.completeSetup(setup)
+                app.performDeviceOwnerStartupTasks()
                 mainHandler.post {
                     startActivity(
                         Intent(this, EmergencyCodeRevealActivity::class.java)

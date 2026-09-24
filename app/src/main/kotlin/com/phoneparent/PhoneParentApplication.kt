@@ -32,7 +32,11 @@ import com.phoneparent.policy.MonotonicClock
 import com.phoneparent.policy.PolicyEngine
 import com.phoneparent.policy.SharedPreferencesClockAnchorStore
 import com.phoneparent.policy.UserRestrictions
+import com.phoneparent.policy.EmergencyUnlockGate
+import com.phoneparent.policy.PolicyStoreCorruptException
+import com.phoneparent.webblock.DevicePolicyAlwaysOnVpn
 import com.phoneparent.webblock.SharedPreferencesWebBlockPrefs
+import com.phoneparent.webblock.WebBlockController
 import java.time.Instant
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
@@ -67,6 +71,7 @@ class PhoneParentApplication : Application() {
 
     private lateinit var devicePolicyManager: DevicePolicyManager
     private lateinit var adminComponent: ComponentName
+    private lateinit var webBlock: WebBlockController
 
     override fun onCreate() {
         super.onCreate()
@@ -75,6 +80,10 @@ class PhoneParentApplication : Application() {
         devicePolicyManager = getSystemService(DevicePolicyManager::class.java)
         adminComponent = ComponentName(this, AdminReceiver::class.java)
         emergencyUnlockStore = RoomEmergencyUnlockStore(db.emergencyUnlockDao())
+        webBlock = WebBlockController(
+            SharedPreferencesWebBlockPrefs(this),
+            DevicePolicyAlwaysOnVpn(this, devicePolicyManager, adminComponent)
+        )
 
         // Wraps Instant.now() so expiry can never be extended by winding the wall clock back —
         // see MonotonicClock's KDoc. DISALLOW_CONFIG_DATE_TIME (below) is the primary defense;
@@ -92,7 +101,7 @@ class PhoneParentApplication : Application() {
             setupStore = RoomPolicySetupStore(db.policySetupDao()),
             grantStore = RoomGrantStore(db.grantDao()),
             suspendController = DevicePolicySuspendController(devicePolicyManager, adminComponent),
-            expiryScheduler = AlarmManagerExpiryScheduler(this),
+            expiryScheduler = AlarmManagerExpiryScheduler(this, clock = monotonicClock::now),
             clock = monotonicClock::now,
             isEmergencyUnlocked = { emergencyUnlockStore.load()?.unlockedAt != null },
             onError = { message, throwable -> Log.e(TAG, message, throwable) }
@@ -108,10 +117,11 @@ class PhoneParentApplication : Application() {
 
     /**
      * Everything that must be true every time this app starts as Device Owner (app start or
-     * BOOT_COMPLETED — [com.phoneparent.receivers.BootReceiver] calls this too): reconcile
-     * suspend state, (re-)apply the phase-6 user restrictions unless the emergency unlock code
-     * has already lifted them, and re-pin HOME. All three are idempotent, so calling this on
-     * every start is safe.
+     * BOOT_COMPLETED — [com.phoneparent.receivers.BootReceiver] calls this too) and right after
+     * setup completes ([SetupActivity]): reconcile suspend state, (re-)apply the phase-6 user
+     * restrictions once setup and the emergency unlock code exist and the code hasn't been used
+     * ([EmergencyUnlockGate.restrictionsApply]), re-pin HOME, and activate WebBlock unless the
+     * code has lifted it. All idempotent, so calling this on every start is safe.
      */
     fun performDeviceOwnerStartupTasks() {
         if (!devicePolicyManager.isDeviceOwnerApp(packageName)) return
@@ -120,38 +130,42 @@ class PhoneParentApplication : Application() {
         } catch (e: Exception) {
             Log.e(TAG, "Startup reconciliation failed", e)
         }
-        if (emergencyUnlockStore.load()?.unlockedAt == null) {
+        val record = emergencyUnlockStore.load()
+        val isSetUp = try {
+            policyEngine.isSetUp()
+        } catch (e: PolicyStoreCorruptException) {
+            Log.e(TAG, "Setup store unreadable, leaving user restrictions as they are", e)
+            false
+        }
+        if (EmergencyUnlockGate.restrictionsApply(isSetUp, record)) {
             UserRestrictions.apply(devicePolicyManager, adminComponent)
         }
         registerAsHomeIfOwner(devicePolicyManager, adminComponent)
-        activateWebBlockIfConfigured()
+        webBlock.activateIfConfigured(unlocked = record?.unlockedAt != null)
     }
 
     /**
-     * Registers WebBlock as an always-on VPN via the Device Owner API, which (unlike a regular
-     * app requesting VPN permission) needs no interactive user consent. Only *always-on*, not
-     * *lockdown* — see `WebBlockVpnService`'s KDoc for why lockdown is deferred — and only once
-     * the owner has actually configured a blocklist in Settings; forcing a VPN on for an empty
-     * list would be a behavior change with no benefit.
+     * Saves the WebBlock blocklist edited in [SettingsActivity], refusing (returning false) a
+     * removal after setup unless the emergency unlock has been used — see [WebBlockController].
+     * Reads the policy stores, so call it on [policyExecutor].
      */
-    private fun activateWebBlockIfConfigured() {
-        if (SharedPreferencesWebBlockPrefs(this).blockedDomains().isEmpty()) return
-        try {
-            devicePolicyManager.setAlwaysOnVpnPackage(adminComponent, packageName, /* lockdownEnabled = */ false)
-        } catch (e: Exception) {
-            Log.e(TAG, "setAlwaysOnVpnPackage failed", e)
-        }
-    }
+    fun updateWebBlocklist(text: String): Boolean = webBlock.updateBlocklist(
+        text,
+        isSetUp = policyEngine.isSetUp(),
+        unlocked = emergencyUnlockStore.load()?.unlockedAt != null
+    )
 
     /**
      * The emergency unlock code's other half, called by [EmergencyUnlockActivity] once
      * [com.phoneparent.policy.EmergencyUnlockGate] has already verified the code and persisted
-     * `unlockedAt` on the store: clears the phase-6 restrictions [UserRestrictions] applied and
-     * reconciles, which now unsuspends every package (see [PolicyEngine]'s `isEmergencyUnlocked`
-     * bypass) — together, "removes all restrictions" per PLAN.md's verification.
+     * `unlockedAt` on the store: clears the phase-6 restrictions [UserRestrictions] applied, turns
+     * WebBlock off, and reconciles, which now unsuspends every package (see [PolicyEngine]'s
+     * `isEmergencyUnlocked` bypass) — together, "removes all restrictions" per PLAN.md's
+     * verification.
      */
     fun applyEmergencyUnlock() {
         UserRestrictions.clear(devicePolicyManager, adminComponent)
+        webBlock.lift()
         policyEngine.reconcile()
     }
 

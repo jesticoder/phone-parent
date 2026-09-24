@@ -1,5 +1,6 @@
 package com.phoneparent.webblock
 
+import android.content.Context
 import android.content.Intent
 import android.net.VpnService
 import android.os.ParcelFileDescriptor
@@ -17,8 +18,11 @@ import kotlin.concurrent.thread
  * inspection" — closes failure mode #2, the browser/web-app workaround around an app-level
  * block; see PLAN.md's office-hours note on why this is load-bearing, not a footnote).
  *
- * Routes only the upstream DNS server's address through the tun interface (`addRoute` for
- * [UPSTREAM_DNS] specifically, not `0.0.0.0/0`) rather than capturing all traffic. That is a
+ * Routes only DNS through the tun interface rather than capturing all traffic: the system
+ * resolver is pointed at [VIRTUAL_DNS], a virtual address routed into the tun (distinct from the
+ * tun's own [TUN_ADDRESS], which the kernel would answer locally without ever handing the query
+ * to this service), plus a route for [UPSTREAM_DNS] itself for apps that query it directly —
+ * never `0.0.0.0/0`. That is a
  * deliberate scope cut, not an oversight: intercepting every packet would need a generic
  * TCP/UDP passthrough relay (there's no root access for a kernel-level NAT on Android, so it
  * would mean re-implementing per-flow socket forwarding for arbitrary traffic — the same
@@ -32,7 +36,10 @@ import kotlin.concurrent.thread
  * leave every non-DNS packet with nowhere to go. Undefeatable enforcement (surviving a manual
  * "turn off this VPN" in Settings) needs that passthrough relay built first — deferred, tracked
  * in AGENTS.md. Until then this only closes the DNS-workaround hole for traffic that resolves
- * through [UPSTREAM_DNS]; it can still be turned off like an ordinary VPN.
+ * through the tun ([VIRTUAL_DNS] or [UPSTREAM_DNS]); it can still be turned off like an ordinary VPN.
+ *
+ * The blocklist is re-read from [WebBlockPrefs] for every query, so a domain added in Settings
+ * applies at once without restarting the service.
  *
  * A blocked query gets an NXDOMAIN reply synthesized locally ([DnsPacket.buildNxDomainResponse]);
  * an allowed one is forwarded to [UPSTREAM_DNS] and its reply relayed back verbatim. All packet
@@ -43,8 +50,14 @@ class WebBlockVpnService : VpnService() {
 
     private val running = AtomicBoolean(false)
     private var vpnInterface: ParcelFileDescriptor? = null
+    private val prefs: WebBlockPrefs by lazy { SharedPreferencesWebBlockPrefs(this) }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_STOP) {
+            shutDown()
+            stopSelf()
+            return START_NOT_STICKY
+        }
         if (running.compareAndSet(false, true)) {
             thread(name = "WebBlockVpn") { runLoop() }
         }
@@ -52,24 +65,29 @@ class WebBlockVpnService : VpnService() {
     }
 
     override fun onDestroy() {
+        shutDown()
+        super.onDestroy()
+    }
+
+    private fun shutDown() {
         running.set(false)
         try {
             vpnInterface?.close()
         } catch (e: Exception) {
             Log.w(TAG, "closing the tun interface failed", e)
         }
-        super.onDestroy()
+        vpnInterface = null
     }
 
     private fun runLoop() {
-        val blockList = BlockList(SharedPreferencesWebBlockPrefs(this).blockedDomains())
         val upstream = InetSocketAddress(UPSTREAM_DNS, DnsPacket.DNS_PORT)
 
         val iface = try {
             Builder()
                 .addAddress(TUN_ADDRESS, 32)
+                .addRoute(VIRTUAL_DNS, 32)
                 .addRoute(UPSTREAM_DNS, 32)
-                .addDnsServer(TUN_ADDRESS)
+                .addDnsServer(VIRTUAL_DNS)
                 .setSession(SESSION_NAME)
                 .establish()
         } catch (e: Exception) {
@@ -95,7 +113,7 @@ class WebBlockVpnService : VpnService() {
             }
             if (length <= 0) continue
             try {
-                handlePacket(buffer, length, output, upstream, blockList)
+                handlePacket(buffer, length, output, upstream)
             } catch (e: Exception) {
                 Log.w(TAG, "dropping one unparseable/failed packet", e)
             }
@@ -106,14 +124,13 @@ class WebBlockVpnService : VpnService() {
         buffer: ByteArray,
         length: Int,
         output: FileOutputStream,
-        upstream: InetSocketAddress,
-        blockList: BlockList
+        upstream: InetSocketAddress
     ) {
         val datagram = DnsPacket.parseIpv4Udp(buffer, length) ?: return
         if (datagram.destPort != DnsPacket.DNS_PORT) return
 
         val question = DnsPacket.parseQuestion(datagram.payload)
-        val reply = if (question != null && blockList.isBlocked(question.name)) {
+        val reply = if (question != null && BlockList(prefs.blockedDomains()).isBlocked(question.name)) {
             DnsPacket.buildNxDomainResponse(datagram.payload, question)
         } else {
             forwardToUpstream(datagram.payload, upstream) ?: return
@@ -149,7 +166,13 @@ class WebBlockVpnService : VpnService() {
     companion object {
         private const val TAG = "WebBlockVpnService"
         private const val SESSION_NAME = "Phone Parent WebBlock"
-        private const val TUN_ADDRESS = "10.111.222.2"
+        private const val TUN_ADDRESS = "10.111.222.1"
+        private const val VIRTUAL_DNS = "10.111.222.2"
+        private const val ACTION_STOP = "com.phoneparent.webblock.STOP"
+
+        /** Tears the tun down and stops the service (the emergency unlock's WebBlock half). */
+        fun stopIntent(context: Context): Intent =
+            Intent(context, WebBlockVpnService::class.java).setAction(ACTION_STOP)
 
         /** Fixed for this first cut (Cloudflare's public resolver): always reachable, doesn't
          *  depend on whatever DNS the active network hands out. Only DNS traffic to this one

@@ -1,12 +1,16 @@
 package com.phoneparent
 
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.RadioButton
 import android.widget.RadioGroup
+import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import com.phoneparent.policy.PolicyStoreCorruptException
 import com.phoneparent.webblock.SharedPreferencesWebBlockPrefs
 import com.phoneparent.webblock.WebBlockPrefs
 
@@ -18,10 +22,11 @@ import com.phoneparent.webblock.WebBlockPrefs
  *
  * CRITICAL SAFETY INVARIANT: this screen must never grow a path to granting or unblocking apps,
  * or to [MainActivity]'s hand-grant/revoke UI. It touches no [com.phoneparent.policy.PolicyEngine]
- * seam at all — only [LauncherPrefs] and [WebBlockPrefs], plain SharedPreferences wrappers with
- * no app-whitelisting meaning (WebBlock's blocklist makes browsing *stricter*, the same direction
- * `ListEditGate` allows for the never-blocked list; it has no path to *loosening* anything) — and
- * it carries no LAUNCHER/HOME intent filter and is not exported, so it is reachable only from
+ * grant/revoke seam at all — only [LauncherPrefs] and the WebBlock blocklist, neither of which has
+ * any app-whitelisting meaning. Blocklist saves go through
+ * [PhoneParentApplication.updateWebBlocklist], which refuses any removal after setup
+ * (`com.phoneparent.webblock.WebBlockController`): adding a domain only makes browsing stricter,
+ * so this screen has no path to *loosening* anything — and it carries no LAUNCHER/HOME intent filter and is not exported, so it is reachable only from
  * inside this app. Adding anything here that lets the supervised user reach a grant/revoke control
  * would turn this into exactly the tap-path `LauncherTiles` and `MainActivity`'s missing LAUNCHER
  * filter exist to prevent — see AGENTS.md.
@@ -37,6 +42,8 @@ class SettingsActivity : AppCompatActivity() {
 
     private val prefs: LauncherPrefs by lazy { SharedPreferencesLauncherPrefs(applicationContext) }
     private val webBlockPrefs: WebBlockPrefs by lazy { SharedPreferencesWebBlockPrefs(applicationContext) }
+    private val app: PhoneParentApplication by lazy { application as PhoneParentApplication }
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -63,10 +70,23 @@ class SettingsActivity : AppCompatActivity() {
         }
         cbGrayscale.setOnCheckedChangeListener { _, isChecked -> prefs.setGrayscale(isChecked) }
         btnDone.setOnClickListener {
-            webBlockPrefs.setBlockedDomains(
-                etWebBlockDomains.text.toString().split('\n', ',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
-            )
-            finish()
+            val text = etWebBlockDomains.text.toString()
+            btnDone.isEnabled = false
+            app.policyExecutor.execute {
+                val saved = try {
+                    app.updateWebBlocklist(text)
+                } catch (e: PolicyStoreCorruptException) {
+                    false
+                }
+                mainHandler.post {
+                    if (saved) {
+                        finish()
+                    } else {
+                        btnDone.isEnabled = true
+                        Toast.makeText(this, R.string.settings_webblock_removal_refused, Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
         }
     }
 }

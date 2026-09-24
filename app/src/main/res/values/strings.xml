@@ -15,7 +15,8 @@
     <string name="settings_layout_list">Text list</string>
     <string name="settings_grayscale_label">Grayscale icons</string>
     <string name="settings_webblock_label">Blocked websites (WebBlock)</string>
-    <string name="settings_webblock_hint">One domain per line. Blocks the domain and its subdomains at the DNS level in any browser, on top of app-level blocking.</string>
+    <string name="settings_webblock_hint">One domain per line. Blocks the domain and its subdomains at the DNS level in any browser, on top of app-level blocking. After setup, domains can be added but not removed.</string>
+    <string name="settings_webblock_removal_refused">Blocked websites can only be added after setup, not removed. Nothing was saved.</string>
     <string name="settings_done">Done</string>
 
     <!-- Shown next to Phone Parent in Settings > Notification access (phase 5 ContactGate). -->

@@ -26,7 +26,8 @@ interface ClockAnchorStore {
  *
  * Callers get this as their `clock: () -> Instant` (see PhoneParentApplication) — nothing else
  * in PolicyEngine or Grant needs to change, since every expiry check already funnels through
- * that one lambda.
+ * that one lambda. `AlarmManagerExpiryScheduler` takes the same lambda and arms on elapsed
+ * realtime relative to it, so the alarm isn't deferred by a rollback either.
  *
  * Reboots reset `elapsedRealtime()` to (near) zero, so a negative delta against the stored anchor
  * means a reboot happened since the last reading, not that time ran backward: the elapsed side of

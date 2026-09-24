@@ -1,6 +1,7 @@
 package com.phoneparent.policy
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -91,5 +92,27 @@ class EmergencyUnlockGateTest {
 
         assertEquals(EmergencyUnlockResult.WrongCode(4), result)
         assertEquals(1, record?.failedAttempts)
+    }
+
+    @Test
+    fun `restrictions are not applied before setup even once a code exists`() {
+        assertFalse(EmergencyUnlockGate.restrictionsApply(isSetUp = false, record = freshRecord()))
+    }
+
+    @Test
+    fun `restrictions are not applied after setup while no code exists to lift them`() {
+        assertFalse(EmergencyUnlockGate.restrictionsApply(isSetUp = true, record = null))
+    }
+
+    @Test
+    fun `restrictions apply once setup is complete and an unused code exists`() {
+        assertTrue(EmergencyUnlockGate.restrictionsApply(isSetUp = true, record = freshRecord()))
+    }
+
+    @Test
+    fun `restrictions are never re-applied once the code has been used`() {
+        val unlocked = freshRecord().copy(unlockedAt = now)
+
+        assertFalse(EmergencyUnlockGate.restrictionsApply(isSetUp = true, record = unlocked))
     }
 }
