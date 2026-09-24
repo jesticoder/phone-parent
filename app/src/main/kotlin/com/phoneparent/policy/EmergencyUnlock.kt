@@ -69,9 +69,15 @@ object EmergencyUnlockGate {
         isSetUp && record?.acknowledgedAt != null && record.unlockedAt == null
 
     /** Whether hardening setup is still unfinished: setup is complete but no code has been
-     *  confirmed as seen (and none used), so a fresh one must be issued and revealed. */
+     *  confirmed as seen (and none used), so a code must be revealed. */
     fun needsReveal(isSetUp: Boolean, record: EmergencyUnlockRecord?): Boolean =
         isSetUp && record?.acknowledgedAt == null && record?.unlockedAt == null
+
+    /** [inMemoryCode] (the plaintext issued earlier in this process, never persisted) iff it is
+     *  still the code [record] stores, so a pending reveal re-shows that same code instead of
+     *  replacing it; null means a fresh code has to be issued. */
+    fun reusableCode(record: EmergencyUnlockRecord?, inMemoryCode: String?): String? =
+        inMemoryCode?.takeIf { record != null && EmergencyUnlockCode.verify(it, record.salt, record.hash) }
 
     /** Marks [record] acknowledged iff [shownCode] is the code it stores, so confirming a
      *  stale reveal (one whose code was since replaced) acknowledges nothing. */

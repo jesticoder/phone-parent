@@ -71,6 +71,10 @@ class PhoneParentApplication : Application() {
     lateinit var emergencyUnlockStore: EmergencyUnlockStore
         private set
 
+    /** The plaintext of the unacknowledged emergency code issued in this process. Memory only,
+     *  never persisted; touched only on [policyExecutor]. */
+    private var pendingEmergencyCode: String? = null
+
     private lateinit var devicePolicyManager: DevicePolicyManager
     private lateinit var adminComponent: ComponentName
     private lateinit var webBlock: WebBlockController
@@ -155,26 +159,29 @@ class PhoneParentApplication : Application() {
     /**
      * Generates a fresh emergency unlock code, persists only its salted hash (replacing any
      * earlier, unconfirmed one), and returns the plaintext for [EmergencyCodeRevealActivity] to
-     * show — the only place it ever exists. Call on [policyExecutor].
+     * show. The plaintext is kept only in memory ([pendingEmergencyCode]) until acknowledged,
+     * never persisted. Call on [policyExecutor].
      */
     fun issueEmergencyCode(): String {
         val code = EmergencyUnlockCode.generate()
         val salt = EmergencyUnlockCode.newSalt()
         emergencyUnlockStore.save(EmergencyUnlockRecord(salt, EmergencyUnlockCode.hash(code, salt), Instant.now()))
+        pendingEmergencyCode = code
         return code
     }
 
     /**
-     * If setup is complete but no code has been confirmed as seen (the reveal was never finished,
-     * e.g. the process died first), issues a fresh code to reveal again; otherwise null. The old
-     * plaintext was never persisted, so it can't be shown again. Call on [policyExecutor].
+     * If setup is complete but no code has been confirmed as seen, returns the code to reveal
+     * again; otherwise null. That is the same code issued earlier in this process while it is
+     * still the stored one ([pendingEmergencyCode], memory only), so resuming HOME never churns
+     * it; only when no plaintext survives (a new process after dying before acknowledgement) is a
+     * fresh code issued, since the old one was never persisted. Call on [policyExecutor].
      */
-    fun reissueEmergencyCodeIfUnacknowledged(): String? =
-        if (EmergencyUnlockGate.needsReveal(policyEngine.isSetUp(), emergencyUnlockStore.load())) {
-            issueEmergencyCode()
-        } else {
-            null
-        }
+    fun reissueEmergencyCodeIfUnacknowledged(): String? {
+        val record = emergencyUnlockStore.load()
+        if (!EmergencyUnlockGate.needsReveal(policyEngine.isSetUp(), record)) return null
+        return EmergencyUnlockGate.reusableCode(record, pendingEmergencyCode) ?: issueEmergencyCode()
+    }
 
     /**
      * Records that the owner confirmed seeing [shownCode] and, now that there's a known way back
@@ -185,6 +192,7 @@ class PhoneParentApplication : Application() {
         val acknowledged = EmergencyUnlockGate.acknowledge(emergencyUnlockStore.load(), shownCode, Instant.now())
             ?: return false
         emergencyUnlockStore.save(acknowledged)
+        pendingEmergencyCode = null
         performDeviceOwnerStartupTasks()
         return true
     }

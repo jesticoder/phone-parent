@@ -204,8 +204,9 @@ Shut down with `adb emu kill` when done.
   failed save can't leave setup done with no code),
   shown by `EmergencyCodeRevealActivity` (plaintext passed only via an Intent extra, confirmation
   checkbox gates Continue, which records `EmergencyUnlockRecord.acknowledgedAt`; until then
-  `LauncherActivity` re-issues a fresh code and reveals it again; the screen is `singleInstance`
-  and a replaced code can't be confirmed, so only the stored code is ever confirmable), and immediately hashed
+  `LauncherActivity` reveals it again — the same code while its plaintext survives in memory
+  (`pendingEmergencyCode`, never persisted), a fresh one after process death; the screen is
+  `singleInstance`, warns when its code is swapped, and a replaced code can't be confirmed), and immediately hashed
   (`EmergencyUnlockCode`, PBKDF2WithHmacSHA256 + a random salt) into `EmergencyUnlockStore` — the
   plaintext is never persisted. `EmergencyUnlockActivity`, reachable from its own control on
   `LauncherActivity` (deliberately separate from the Settings gear — see `SettingsActivity`'s

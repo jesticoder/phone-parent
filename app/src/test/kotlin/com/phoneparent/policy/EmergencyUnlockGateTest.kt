@@ -143,4 +143,16 @@ class EmergencyUnlockGateTest {
         assertNull(EmergencyUnlockGate.acknowledge(replaced, code, now))
         assertNull(EmergencyUnlockGate.acknowledge(null, code, now))
     }
+
+    @Test
+    fun `the code issued earlier in this process is re-shown while it is still the stored one`() {
+        assertEquals(code, EmergencyUnlockGate.reusableCode(freshRecord(), code))
+    }
+
+    @Test
+    fun `no surviving plaintext, or one that was since replaced, means a fresh code is needed`() {
+        assertNull(EmergencyUnlockGate.reusableCode(freshRecord(), null))
+        assertNull(EmergencyUnlockGate.reusableCode(freshRecord(), "1111-2222-3333"))
+        assertNull(EmergencyUnlockGate.reusableCode(null, code))
+    }
 }

@@ -40,7 +40,7 @@ class EmergencyCodeRevealActivity : AppCompatActivity() {
 
         checkbox.setOnCheckedChangeListener { _, isChecked -> btnContinue.isEnabled = isChecked }
         btnContinue.setOnClickListener { onContinueClicked() }
-        show(intent.getStringExtra(EXTRA_CODE).orEmpty(), replaced = false)
+        show(intent.getStringExtra(EXTRA_CODE).orEmpty(), intent.getBooleanExtra(EXTRA_REPLACED, false))
 
         // No skipping past this screen without confirming — same reasoning as the disabled
         // Continue button.
@@ -49,11 +49,13 @@ class EmergencyCodeRevealActivity : AppCompatActivity() {
         })
     }
 
-    /** singleInstance: a re-issued code replaces the one on screen rather than opening a second. */
+    /** singleInstance: a re-issued code replaces the one on screen rather than opening a second,
+     *  with the replaced warning whenever a different code was already showing. */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        setIntent(intent)
-        show(intent.getStringExtra(EXTRA_CODE).orEmpty(), replaced = false)
+        val newCode = intent.getStringExtra(EXTRA_CODE).orEmpty()
+        if (newCode == code) return
+        show(newCode, replaced = code.isNotEmpty())
     }
 
     /** Only the currently stored code can be confirmed. If the shown one was replaced meanwhile,
@@ -69,8 +71,10 @@ class EmergencyCodeRevealActivity : AppCompatActivity() {
         }
     }
 
+    /** Also keeps the activity's intent in sync, so a recreation shows the same thing. */
     private fun show(newCode: String, replaced: Boolean) {
         code = newCode
+        intent = Companion.intent(this, newCode).putExtra(EXTRA_REPLACED, replaced)
         tvCode.text = newCode
         tvReplaced.visibility = if (replaced) View.VISIBLE else View.GONE
         checkbox.isChecked = false
@@ -79,6 +83,7 @@ class EmergencyCodeRevealActivity : AppCompatActivity() {
 
     companion object {
         private const val EXTRA_CODE = "emergency_code"
+        private const val EXTRA_REPLACED = "emergency_code_replaced"
 
         fun intent(context: Context, code: String): Intent =
             Intent(context, EmergencyCodeRevealActivity::class.java).putExtra(EXTRA_CODE, code)
