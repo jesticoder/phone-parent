@@ -73,11 +73,14 @@
             android:name=".EmergencyUnlockActivity"
             android:exported="false" />
 
-        <!-- Shown exactly once, right after first-run setup completes, to reveal the freshly
-             generated emergency unlock code. Not exported: launched only from SetupActivity. -->
+        <!-- Reveals the freshly generated emergency unlock code until the owner confirms it.
+             singleInstance: a re-issued code is delivered to the one existing screen, so two
+             different codes are never on screen at once. Not exported: launched only from
+             SetupActivity and LauncherActivity. -->
         <activity
             android:name=".EmergencyCodeRevealActivity"
-            android:exported="false" />
+            android:exported="false"
+            android:launchMode="singleInstance" />
 
         <receiver
             android:name=".AdminReceiver"

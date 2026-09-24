@@ -21,6 +21,16 @@
         android:layout_marginBottom="16dp" />
 
     <TextView
+        android:id="@+id/tvEmergencyCodeReplaced"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="@string/emergency_code_replaced"
+        android:textColor="#FF6666"
+        android:textSize="14sp"
+        android:visibility="gone"
+        android:layout_marginBottom="8dp" />
+
+    <TextView
         android:id="@+id/tvEmergencyCode"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"

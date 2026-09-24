@@ -178,13 +178,15 @@ class PhoneParentApplication : Application() {
 
     /**
      * Records that the owner confirmed seeing [shownCode] and, now that there's a known way back
-     * out, applies the restrictions. A stale code (since replaced by a reissue) confirms nothing.
-     * Call on [policyExecutor].
+     * out, applies the restrictions. Returns false, confirming nothing, for a stale code (since
+     * replaced by a reissue), which no longer unlocks anything. Call on [policyExecutor].
      */
-    fun acknowledgeEmergencyCode(shownCode: String) {
-        val acknowledged = EmergencyUnlockGate.acknowledge(emergencyUnlockStore.load(), shownCode, Instant.now()) ?: return
+    fun acknowledgeEmergencyCode(shownCode: String): Boolean {
+        val acknowledged = EmergencyUnlockGate.acknowledge(emergencyUnlockStore.load(), shownCode, Instant.now())
+            ?: return false
         emergencyUnlockStore.save(acknowledged)
         performDeviceOwnerStartupTasks()
+        return true
     }
 
     /**
