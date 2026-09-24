@@ -102,7 +102,7 @@ Shut down with `adb emu kill` when done.
   fakes in `policy/Fakes.kt` for every Android-facing seam plus a `MutableClock`. Robolectric only
   where the behaviour is framework behaviour: `AndroidDefaultsDeriverTest` (`PackageManager`
   intent resolution) and `data/RoomPolicySetupStoreTest` (real Room schema, pinned-row deletes,
-  and the v1->v4 migration chain). Run with `./gradlew testDebugUnitTest`. CI
+  and the v1->v5 migration chain). Run with `./gradlew testDebugUnitTest`. CI
   (`.github/workflows/ci.yml`) runs this and `assembleDebug` on every PR; it does not run the
   emulator.
 
@@ -195,14 +195,16 @@ Shut down with `adb emu kill` when done.
   holds the fixed set (`DISALLOW_FACTORY_RESET`, `SAFE_BOOT`, `DEBUGGING_FEATURES`, `APPS_CONTROL`,
   `INSTALL_APPS`, `ADD_USER`, `CONFIG_DATE_TIME`) and applies/clears them via `DevicePolicyManager`.
   `PhoneParentApplication.performDeviceOwnerStartupTasks()` — the one method both `onCreate()` and
-  `BootReceiver` call, and `SetupActivity` right after setup — (re-)applies them every start once
-  setup and the unlock code exist and until the emergency unlock fires
-  (`EmergencyUnlockGate.restrictionsApply`; never before setup, which would leave no way out);
+  `BootReceiver` call, and `acknowledgeEmergencyCode()` — (re-)applies them every start once setup
+  is complete and the owner has confirmed seeing the unlock code, until the code is used
+  (`EmergencyUnlockGate.restrictionsApply`; never earlier, which could leave no way out). Once
+  used, it clears them and lifts WebBlock instead, so an interrupted unlock converges;
   `addUserRestriction` no-ops if already set, so this needs no separate "already applied" check.
 - **Emergency unlock code**: generated once by `SetupActivity` just before `completeSetup()` (so a
   failed save can't leave setup done with no code),
-  shown exactly once by `EmergencyCodeRevealActivity` (plaintext passed only via an Intent extra,
-  confirmation checkbox gates the only way past the screen), and immediately hashed
+  shown by `EmergencyCodeRevealActivity` (plaintext passed only via an Intent extra, confirmation
+  checkbox gates Continue, which records `EmergencyUnlockRecord.acknowledgedAt`; until then
+  `LauncherActivity` re-issues a fresh code and reveals it again), and immediately hashed
   (`EmergencyUnlockCode`, PBKDF2WithHmacSHA256 + a random salt) into `EmergencyUnlockStore` — the
   plaintext is never persisted. `EmergencyUnlockActivity`, reachable from its own control on
   `LauncherActivity` (deliberately separate from the Settings gear — see `SettingsActivity`'s

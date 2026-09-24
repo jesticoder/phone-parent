@@ -6,7 +6,9 @@ import java.time.Instant
 /**
  * Persisted emergency-unlock state: the salted [hash] of the code (never the plaintext — see
  * [EmergencyUnlockCode]), plus the rate-limit counters [EmergencyUnlockGate] reads and updates.
- * [unlockedAt] set means the code has already been used; the escape hatch is one-way, matching
+ * [acknowledgedAt] set means the owner confirmed having seen the code (on
+ * `EmergencyCodeRevealActivity`); until then no restriction applies. [unlockedAt] set means the
+ * code has already been used; the escape hatch is one-way, matching
  * PLAN.md's verification ("the emergency unlock code removes all restrictions") rather than a
  * temporary grant.
  *
@@ -19,13 +21,15 @@ class EmergencyUnlockRecord(
     val createdAt: Instant,
     val failedAttempts: Int = 0,
     val lockedUntil: Instant? = null,
-    val unlockedAt: Instant? = null
+    val unlockedAt: Instant? = null,
+    val acknowledgedAt: Instant? = null
 ) {
     fun copy(
         failedAttempts: Int = this.failedAttempts,
         lockedUntil: Instant? = this.lockedUntil,
-        unlockedAt: Instant? = this.unlockedAt
-    ) = EmergencyUnlockRecord(salt, hash, createdAt, failedAttempts, lockedUntil, unlockedAt)
+        unlockedAt: Instant? = this.unlockedAt,
+        acknowledgedAt: Instant? = this.acknowledgedAt
+    ) = EmergencyUnlockRecord(salt, hash, createdAt, failedAttempts, lockedUntil, unlockedAt, acknowledgedAt)
 }
 
 interface EmergencyUnlockStore {
@@ -58,11 +62,23 @@ object EmergencyUnlockGate {
     val LOCKOUT_DURATION: Duration = Duration.ofMinutes(5)
 
     /** Whether the phase-6 user restrictions should be in force: only once setup is complete
-     *  *and* an unlock code exists to lift them again, and never after that code has been used.
-     *  Before setup there is no code yet, so restricting then (debugging off, no factory reset)
-     *  would leave no way out at all. */
+     *  *and* the owner has confirmed seeing an unlock code that can lift them again, and never
+     *  after that code has been used. Restricting any earlier (debugging off, no factory reset)
+     *  could leave no way out at all. */
     fun restrictionsApply(isSetUp: Boolean, record: EmergencyUnlockRecord?): Boolean =
-        isSetUp && record != null && record.unlockedAt == null
+        isSetUp && record?.acknowledgedAt != null && record.unlockedAt == null
+
+    /** Whether hardening setup is still unfinished: setup is complete but no code has been
+     *  confirmed as seen (and none used), so a fresh one must be issued and revealed. */
+    fun needsReveal(isSetUp: Boolean, record: EmergencyUnlockRecord?): Boolean =
+        isSetUp && record?.acknowledgedAt == null && record?.unlockedAt == null
+
+    /** Marks [record] acknowledged iff [shownCode] is the code it stores, so confirming a
+     *  stale reveal (one whose code was since replaced) acknowledges nothing. */
+    fun acknowledge(record: EmergencyUnlockRecord?, shownCode: String, now: Instant): EmergencyUnlockRecord? {
+        if (record == null || !EmergencyUnlockCode.verify(shownCode, record.salt, record.hash)) return null
+        return record.copy(acknowledgedAt = now)
+    }
 
     fun attempt(
         record: EmergencyUnlockRecord?,

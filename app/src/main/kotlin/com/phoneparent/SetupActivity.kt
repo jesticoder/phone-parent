@@ -1,6 +1,5 @@
 package com.phoneparent
 
-import android.content.Intent
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -14,8 +13,6 @@ import android.widget.RadioGroup
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import com.phoneparent.policy.AndroidDefaultsDeriver
-import com.phoneparent.policy.EmergencyUnlockCode
-import com.phoneparent.policy.EmergencyUnlockRecord
 import com.phoneparent.policy.OperatingMode
 import com.phoneparent.policy.PolicyStoreCorruptException
 import com.phoneparent.policy.PrefillEntry
@@ -72,7 +69,11 @@ class SetupActivity : AppCompatActivity() {
         app.policyExecutor.execute {
             val result = try {
                 if (app.policyEngine.isSetUp()) {
-                    mainHandler.post { finish() }
+                    val code = app.reissueEmergencyCodeIfUnacknowledged()
+                    mainHandler.post {
+                        if (code != null) showEmergencyCode(code)
+                        finish()
+                    }
                     return@execute
                 }
                 Result.success(SetupBootstrap.prefill(AndroidDefaultsDeriver(this).derive()))
@@ -122,23 +123,14 @@ class SetupActivity : AppCompatActivity() {
         btnConfirmSetup.isEnabled = false
         app.policyExecutor.execute {
             try {
-                // Generated once, here, just before the never-blocked list itself is committed, so
-                // setup can never be complete without a code (a retry after a failed
-                // completeSetup just replaces it): only the salted hash is ever persisted
-                // (EmergencyUnlockStore), and the plaintext is shown exactly once by
-                // EmergencyCodeRevealActivity, passed only via this Intent extra.
-                val code = EmergencyUnlockCode.generate()
-                val salt = EmergencyUnlockCode.newSalt()
-                app.emergencyUnlockStore.save(
-                    EmergencyUnlockRecord(salt, EmergencyUnlockCode.hash(code, salt), Instant.now())
-                )
+                // Issued just before the never-blocked list itself is committed, so setup can never
+                // be complete without a code (a retry after a failed completeSetup just replaces
+                // it). Restrictions only apply once EmergencyCodeRevealActivity's confirmation is
+                // done; until then a fresh code is re-issued and revealed instead.
+                val code = app.issueEmergencyCode()
                 app.policyEngine.completeSetup(setup)
-                app.performDeviceOwnerStartupTasks()
                 mainHandler.post {
-                    startActivity(
-                        Intent(this, EmergencyCodeRevealActivity::class.java)
-                            .putExtra(EmergencyCodeRevealActivity.EXTRA_CODE, code)
-                    )
+                    showEmergencyCode(code)
                     finish()
                 }
             } catch (e: Exception) {
@@ -149,6 +141,10 @@ class SetupActivity : AppCompatActivity() {
                 }
             }
         }
+    }
+
+    private fun showEmergencyCode(code: String) {
+        startActivity(EmergencyCodeRevealActivity.intent(this, code))
     }
 
     private fun showError(message: String?) {

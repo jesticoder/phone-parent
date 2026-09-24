@@ -101,6 +101,23 @@ class LauncherActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         loadAccessibleApps()
+        revealEmergencyCodeIfUnacknowledged()
+    }
+
+    /** Hardening setup isn't finished until the owner confirms seeing the emergency code, so an
+     *  unconfirmed reveal (process died, task swiped away) is shown again with a fresh code. */
+    private fun revealEmergencyCodeIfUnacknowledged() {
+        app.policyExecutor.execute {
+            val code = try {
+                app.reissueEmergencyCodeIfUnacknowledged()
+            } catch (e: Exception) {
+                Log.e(TAG, "failed to check the emergency code acknowledgement", e)
+                null
+            } ?: return@execute
+            runOnUiThread {
+                startActivity(EmergencyCodeRevealActivity.intent(this, code))
+            }
+        }
     }
 
     private fun loadAccessibleApps() {

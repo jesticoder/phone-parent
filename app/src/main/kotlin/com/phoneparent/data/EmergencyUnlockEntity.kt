@@ -16,7 +16,8 @@ data class EmergencyUnlockEntity(
     val createdAtEpochMs: Long,
     val failedAttempts: Int,
     val lockedUntilEpochMs: Long?,
-    val unlockedAtEpochMs: Long?
+    val unlockedAtEpochMs: Long?,
+    val acknowledgedAtEpochMs: Long?
 ) {
     companion object {
         const val SINGLETON_ID = 0

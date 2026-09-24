@@ -94,25 +94,53 @@ class EmergencyUnlockGateTest {
         assertEquals(1, record?.failedAttempts)
     }
 
+    private fun acknowledgedRecord() = freshRecord().copy(acknowledgedAt = now)
+
     @Test
-    fun `restrictions are not applied before setup even once a code exists`() {
-        assertFalse(EmergencyUnlockGate.restrictionsApply(isSetUp = false, record = freshRecord()))
+    fun `restrictions are not applied before setup even once a confirmed code exists`() {
+        assertFalse(EmergencyUnlockGate.restrictionsApply(isSetUp = false, record = acknowledgedRecord()))
+        assertFalse(EmergencyUnlockGate.needsReveal(isSetUp = false, record = null))
     }
 
     @Test
     fun `restrictions are not applied after setup while no code exists to lift them`() {
         assertFalse(EmergencyUnlockGate.restrictionsApply(isSetUp = true, record = null))
+        assertTrue(EmergencyUnlockGate.needsReveal(isSetUp = true, record = null))
     }
 
     @Test
-    fun `restrictions apply once setup is complete and an unused code exists`() {
-        assertTrue(EmergencyUnlockGate.restrictionsApply(isSetUp = true, record = freshRecord()))
+    fun `restrictions are not applied after setup until the owner confirms seeing the code`() {
+        assertFalse(EmergencyUnlockGate.restrictionsApply(isSetUp = true, record = freshRecord()))
+        assertTrue(EmergencyUnlockGate.needsReveal(isSetUp = true, record = freshRecord()))
+    }
+
+    @Test
+    fun `restrictions apply once setup is complete and the code has been confirmed as seen`() {
+        assertTrue(EmergencyUnlockGate.restrictionsApply(isSetUp = true, record = acknowledgedRecord()))
+        assertFalse(EmergencyUnlockGate.needsReveal(isSetUp = true, record = acknowledgedRecord()))
     }
 
     @Test
     fun `restrictions are never re-applied once the code has been used`() {
-        val unlocked = freshRecord().copy(unlockedAt = now)
+        val unlocked = acknowledgedRecord().copy(unlockedAt = now)
 
         assertFalse(EmergencyUnlockGate.restrictionsApply(isSetUp = true, record = unlocked))
+        assertFalse(EmergencyUnlockGate.needsReveal(isSetUp = true, record = unlocked))
+    }
+
+    @Test
+    fun `confirming the shown code records the acknowledgement`() {
+        val acknowledged = EmergencyUnlockGate.acknowledge(freshRecord(), code, now)
+
+        assertEquals(now, acknowledged?.acknowledgedAt)
+    }
+
+    @Test
+    fun `confirming a stale code that was since replaced acknowledges nothing`() {
+        val newSalt = EmergencyUnlockCode.newSalt()
+        val replaced = EmergencyUnlockRecord(newSalt, EmergencyUnlockCode.hash("1111-2222-3333", newSalt), now)
+
+        assertNull(EmergencyUnlockGate.acknowledge(replaced, code, now))
+        assertNull(EmergencyUnlockGate.acknowledge(null, code, now))
     }
 }

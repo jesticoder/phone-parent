@@ -1,5 +1,7 @@
 package com.phoneparent
 
+import android.content.Context
+import android.content.Intent
 import android.os.Bundle
 import android.widget.Button
 import android.widget.CheckBox
@@ -8,11 +10,13 @@ import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 
 /**
- * Shown exactly once, immediately after first-run setup completes: the plaintext emergency
- * unlock code, passed in only via [EXTRA_CODE] and never persisted anywhere (see
- * [com.phoneparent.policy.EmergencyUnlockCode] and [SetupActivity], which already hashed and
- * stored it before launching this screen). The owner must tick the confirmation box before
- * [android.app.Activity.finish] is reachable, so the code can't be dismissed without being seen.
+ * Shown right after first-run setup completes: the plaintext emergency unlock code, passed in
+ * only via [EXTRA_CODE] and never persisted anywhere (see
+ * [com.phoneparent.policy.EmergencyUnlockCode] and [PhoneParentApplication.issueEmergencyCode],
+ * which already hashed and stored it before launching this screen). The owner must tick the
+ * confirmation box before Continue is reachable; Continue records the acknowledgement, and only
+ * then do the phase-6 restrictions apply. If this screen is left without confirming, a fresh code
+ * is issued and this screen shown again ([PhoneParentApplication.reissueEmergencyCodeIfUnacknowledged]).
  */
 class EmergencyCodeRevealActivity : AppCompatActivity() {
 
@@ -27,7 +31,11 @@ class EmergencyCodeRevealActivity : AppCompatActivity() {
 
         tvCode.text = code
         checkbox.setOnCheckedChangeListener { _, isChecked -> btnContinue.isEnabled = isChecked }
-        btnContinue.setOnClickListener { finish() }
+        btnContinue.setOnClickListener {
+            val app = application as PhoneParentApplication
+            app.policyExecutor.execute { app.acknowledgeEmergencyCode(code) }
+            finish()
+        }
 
         // No skipping past this screen without confirming — same reasoning as the disabled
         // Continue button.
@@ -37,6 +45,9 @@ class EmergencyCodeRevealActivity : AppCompatActivity() {
     }
 
     companion object {
-        const val EXTRA_CODE = "emergency_code"
+        private const val EXTRA_CODE = "emergency_code"
+
+        fun intent(context: Context, code: String): Intent =
+            Intent(context, EmergencyCodeRevealActivity::class.java).putExtra(EXTRA_CODE, code)
     }
 }

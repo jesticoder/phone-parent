@@ -12,7 +12,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         GrantEntity::class, PolicySetupEntity::class, NeverBlockedEntity::class,
         AgentLogEntity::class, ContactAllowanceEntity::class, EmergencyUnlockEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 abstract class PolicyDatabase : RoomDatabase() {
@@ -78,12 +78,19 @@ abstract class PolicyDatabase : RoomDatabase() {
             }
         }
 
+        /** v4 -> v5 records when the owner confirmed seeing the emergency unlock code. Additive only. */
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `emergency_unlock` ADD COLUMN `acknowledgedAtEpochMs` INTEGER")
+            }
+        }
+
         fun get(context: Context): PolicyDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(
                 context.applicationContext,
                 PolicyDatabase::class.java,
                 "policy.db"
-            ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build().also { instance = it }
+            ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5).build().also { instance = it }
         }
     }
 }

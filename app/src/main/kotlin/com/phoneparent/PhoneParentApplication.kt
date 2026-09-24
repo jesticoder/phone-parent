@@ -32,7 +32,9 @@ import com.phoneparent.policy.MonotonicClock
 import com.phoneparent.policy.PolicyEngine
 import com.phoneparent.policy.SharedPreferencesClockAnchorStore
 import com.phoneparent.policy.UserRestrictions
+import com.phoneparent.policy.EmergencyUnlockCode
 import com.phoneparent.policy.EmergencyUnlockGate
+import com.phoneparent.policy.EmergencyUnlockRecord
 import com.phoneparent.policy.PolicyStoreCorruptException
 import com.phoneparent.webblock.DevicePolicyAlwaysOnVpn
 import com.phoneparent.webblock.SharedPreferencesWebBlockPrefs
@@ -117,11 +119,13 @@ class PhoneParentApplication : Application() {
 
     /**
      * Everything that must be true every time this app starts as Device Owner (app start or
-     * BOOT_COMPLETED — [com.phoneparent.receivers.BootReceiver] calls this too) and right after
-     * setup completes ([SetupActivity]): reconcile suspend state, (re-)apply the phase-6 user
-     * restrictions once setup and the emergency unlock code exist and the code hasn't been used
-     * ([EmergencyUnlockGate.restrictionsApply]), re-pin HOME, and activate WebBlock unless the
-     * code has lifted it. All idempotent, so calling this on every start is safe.
+     * BOOT_COMPLETED — [com.phoneparent.receivers.BootReceiver] calls this too) and once the owner
+     * confirms seeing the emergency code ([acknowledgeEmergencyCode]): reconcile suspend state,
+     * (re-)apply the phase-6 user restrictions once setup is complete and the code has been
+     * confirmed as seen ([EmergencyUnlockGate.restrictionsApply]), re-pin HOME, and activate
+     * WebBlock. Once the code has been used, restrictions and WebBlock are lifted again instead,
+     * so an unlock interrupted before [applyEmergencyUnlock] finished still converges. All
+     * idempotent, so calling this on every start is safe.
      */
     fun performDeviceOwnerStartupTasks() {
         if (!devicePolicyManager.isDeviceOwnerApp(packageName)) return
@@ -137,11 +141,50 @@ class PhoneParentApplication : Application() {
             Log.e(TAG, "Setup store unreadable, leaving user restrictions as they are", e)
             false
         }
-        if (EmergencyUnlockGate.restrictionsApply(isSetUp, record)) {
+        val unlocked = record?.unlockedAt != null
+        if (unlocked) {
+            UserRestrictions.clear(devicePolicyManager, adminComponent)
+            webBlock.lift()
+        } else if (EmergencyUnlockGate.restrictionsApply(isSetUp, record)) {
             UserRestrictions.apply(devicePolicyManager, adminComponent)
         }
         registerAsHomeIfOwner(devicePolicyManager, adminComponent)
-        webBlock.activateIfConfigured(unlocked = record?.unlockedAt != null)
+        webBlock.activateIfConfigured(unlocked)
+    }
+
+    /**
+     * Generates a fresh emergency unlock code, persists only its salted hash (replacing any
+     * earlier, unconfirmed one), and returns the plaintext for [EmergencyCodeRevealActivity] to
+     * show — the only place it ever exists. Call on [policyExecutor].
+     */
+    fun issueEmergencyCode(): String {
+        val code = EmergencyUnlockCode.generate()
+        val salt = EmergencyUnlockCode.newSalt()
+        emergencyUnlockStore.save(EmergencyUnlockRecord(salt, EmergencyUnlockCode.hash(code, salt), Instant.now()))
+        return code
+    }
+
+    /**
+     * If setup is complete but no code has been confirmed as seen (the reveal was never finished,
+     * e.g. the process died first), issues a fresh code to reveal again; otherwise null. The old
+     * plaintext was never persisted, so it can't be shown again. Call on [policyExecutor].
+     */
+    fun reissueEmergencyCodeIfUnacknowledged(): String? =
+        if (EmergencyUnlockGate.needsReveal(policyEngine.isSetUp(), emergencyUnlockStore.load())) {
+            issueEmergencyCode()
+        } else {
+            null
+        }
+
+    /**
+     * Records that the owner confirmed seeing [shownCode] and, now that there's a known way back
+     * out, applies the restrictions. A stale code (since replaced by a reissue) confirms nothing.
+     * Call on [policyExecutor].
+     */
+    fun acknowledgeEmergencyCode(shownCode: String) {
+        val acknowledged = EmergencyUnlockGate.acknowledge(emergencyUnlockStore.load(), shownCode, Instant.now()) ?: return
+        emergencyUnlockStore.save(acknowledged)
+        performDeviceOwnerStartupTasks()
     }
 
     /**

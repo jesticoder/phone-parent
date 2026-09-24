@@ -47,7 +47,8 @@ class RoomEmergencyUnlockStoreTest {
             createdAt = Instant.parse("2026-01-01T00:00:00Z"),
             failedAttempts = 2,
             lockedUntil = Instant.parse("2026-01-01T00:05:00Z"),
-            unlockedAt = null
+            unlockedAt = null,
+            acknowledgedAt = Instant.parse("2026-01-01T00:01:00Z")
         )
 
         store.save(record)
@@ -59,6 +60,7 @@ class RoomEmergencyUnlockStoreTest {
         assertEquals(2, loaded.failedAttempts)
         assertEquals(record.lockedUntil, loaded.lockedUntil)
         assertNull(loaded.unlockedAt)
+        assertEquals(record.acknowledgedAt, loaded.acknowledgedAt)
     }
 
     @Test

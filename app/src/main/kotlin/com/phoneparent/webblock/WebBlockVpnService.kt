@@ -10,6 +10,8 @@ import java.io.FileOutputStream
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetSocketAddress
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 
@@ -52,6 +54,10 @@ class WebBlockVpnService : VpnService() {
     private var vpnInterface: ParcelFileDescriptor? = null
     private val prefs: WebBlockPrefs by lazy { SharedPreferencesWebBlockPrefs(this) }
 
+    /** Allowed queries are forwarded concurrently, so one slow or lost upstream round trip
+     *  doesn't stall every other lookup on the device behind it. */
+    private val forwarders: ExecutorService = Executors.newFixedThreadPool(FORWARD_THREADS)
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
             shutDown()
@@ -66,6 +72,7 @@ class WebBlockVpnService : VpnService() {
 
     override fun onDestroy() {
         shutDown()
+        forwarders.shutdownNow()
         super.onDestroy()
     }
 
@@ -130,12 +137,23 @@ class WebBlockVpnService : VpnService() {
         if (datagram.destPort != DnsPacket.DNS_PORT) return
 
         val question = DnsPacket.parseQuestion(datagram.payload)
-        val reply = if (question != null && BlockList(prefs.blockedDomains()).isBlocked(question.name)) {
-            DnsPacket.buildNxDomainResponse(datagram.payload, question)
-        } else {
-            forwardToUpstream(datagram.payload, upstream) ?: return
+        if (question != null && BlockList(prefs.blockedDomains()).isBlocked(question.name)) {
+            writeReply(output, datagram, DnsPacket.buildNxDomainResponse(datagram.payload, question))
+            return
         }
+        forwarders.execute {
+            try {
+                val reply = forwardToUpstream(datagram.payload, upstream) ?: return@execute
+                writeReply(output, datagram, reply)
+            } catch (e: Exception) {
+                Log.w(TAG, "dropping one forwarded reply", e)
+            }
+        }
+    }
 
+    /** Replies are written from the tun loop and every forwarder thread, so writes are serialized
+     *  to keep each packet whole on the tun fd. */
+    private fun writeReply(output: FileOutputStream, datagram: DnsPacket.UdpDatagram, reply: ByteArray) {
         val packet = DnsPacket.buildUdpPacket(
             sourceIp = datagram.destIp,
             destIp = datagram.sourceIp,
@@ -143,7 +161,7 @@ class WebBlockVpnService : VpnService() {
             destPort = datagram.sourcePort,
             payload = reply
         )
-        output.write(packet)
+        synchronized(output) { output.write(packet) }
     }
 
     /** A fresh socket per query, [protect]ed so its own outgoing packet takes the normal network
@@ -179,6 +197,7 @@ class WebBlockVpnService : VpnService() {
          *  address is routed through the tun — see the class KDoc. */
         private const val UPSTREAM_DNS = "1.1.1.1"
         private const val UPSTREAM_TIMEOUT_MS = 5_000
+        private const val FORWARD_THREADS = 8
         private const val MAX_PACKET_SIZE = 4096
     }
 }
