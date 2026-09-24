@@ -6,6 +6,7 @@ import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
 import android.content.Intent
 import android.content.IntentFilter
+import android.os.SystemClock
 import android.util.Log
 import com.phoneparent.agent.AgentToolbox
 import com.phoneparent.agent.AndroidUsageSource
@@ -19,13 +20,26 @@ import com.phoneparent.agent.NotificationManagerDnd
 import com.phoneparent.agent.PackageManagerLabeler
 import com.phoneparent.data.PolicyDatabase
 import com.phoneparent.data.RoomContactAllowanceStore
+import com.phoneparent.data.RoomEmergencyUnlockStore
 import com.phoneparent.data.RoomGrantLog
 import com.phoneparent.data.RoomGrantStore
 import com.phoneparent.data.RoomPolicySetupStore
 import com.phoneparent.policy.AlarmManagerExpiryScheduler
 import com.phoneparent.policy.AndroidPackageEnumerator
 import com.phoneparent.policy.DevicePolicySuspendController
+import com.phoneparent.policy.EmergencyUnlockStore
+import com.phoneparent.policy.MonotonicClock
 import com.phoneparent.policy.PolicyEngine
+import com.phoneparent.policy.SharedPreferencesClockAnchorStore
+import com.phoneparent.policy.UserRestrictions
+import com.phoneparent.policy.EmergencyUnlockCode
+import com.phoneparent.policy.EmergencyUnlockGate
+import com.phoneparent.policy.EmergencyUnlockRecord
+import com.phoneparent.policy.PolicyStoreCorruptException
+import com.phoneparent.webblock.DevicePolicyAlwaysOnVpn
+import com.phoneparent.webblock.SharedPreferencesWebBlockPrefs
+import com.phoneparent.webblock.WebBlockController
+import java.time.Instant
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
@@ -54,12 +68,38 @@ class PhoneParentApplication : Application() {
     lateinit var negotiator: Negotiator
         private set
 
+    lateinit var emergencyUnlockStore: EmergencyUnlockStore
+        private set
+
+    /** The plaintext of the unacknowledged emergency code issued in this process. Memory only,
+     *  never persisted; touched only on [policyExecutor]. */
+    private var pendingEmergencyCode: String? = null
+
+    private lateinit var devicePolicyManager: DevicePolicyManager
+    private lateinit var adminComponent: ComponentName
+    private lateinit var webBlock: WebBlockController
+
     override fun onCreate() {
         super.onCreate()
 
         val db = PolicyDatabase.get(this)
-        val devicePolicyManager = getSystemService(DevicePolicyManager::class.java)
-        val adminComponent = ComponentName(this, AdminReceiver::class.java)
+        devicePolicyManager = getSystemService(DevicePolicyManager::class.java)
+        adminComponent = ComponentName(this, AdminReceiver::class.java)
+        emergencyUnlockStore = RoomEmergencyUnlockStore(db.emergencyUnlockDao())
+        webBlock = WebBlockController(
+            SharedPreferencesWebBlockPrefs(this),
+            DevicePolicyAlwaysOnVpn(this, devicePolicyManager, adminComponent)
+        )
+
+        // Wraps Instant.now() so expiry can never be extended by winding the wall clock back —
+        // see MonotonicClock's KDoc. DISALLOW_CONFIG_DATE_TIME (below) is the primary defense;
+        // this is the cross-check for whenever that restriction doesn't apply (before setup, or
+        // after an emergency unlock clears it).
+        val monotonicClock = MonotonicClock(
+            wallClock = { Instant.now() },
+            elapsedRealtimeMillis = { SystemClock.elapsedRealtime() },
+            anchorStore = SharedPreferencesClockAnchorStore(this)
+        )
 
         val packageEnumerator = AndroidPackageEnumerator(packageManager)
         policyEngine = PolicyEngine(
@@ -67,7 +107,9 @@ class PhoneParentApplication : Application() {
             setupStore = RoomPolicySetupStore(db.policySetupDao()),
             grantStore = RoomGrantStore(db.grantDao()),
             suspendController = DevicePolicySuspendController(devicePolicyManager, adminComponent),
-            expiryScheduler = AlarmManagerExpiryScheduler(this),
+            expiryScheduler = AlarmManagerExpiryScheduler(this, clock = monotonicClock::now),
+            clock = monotonicClock::now,
+            isEmergencyUnlocked = { emergencyUnlockStore.load()?.unlockedAt != null },
             onError = { message, throwable -> Log.e(TAG, message, throwable) }
         )
         negotiator = buildNegotiator(db, packageEnumerator)
@@ -76,16 +118,108 @@ class PhoneParentApplication : Application() {
         // else runs, in case the process died mid-transition or a grant expired while it was
         // dead. Only meaningful once we hold Device Owner; phase 1's debug screen is still
         // reachable before provisioning, so skip reconciling until then.
-        policyExecutor.execute {
-            if (devicePolicyManager.isDeviceOwnerApp(packageName)) {
-                try {
-                    policyEngine.reconcile()
-                } catch (e: Exception) {
-                    Log.e(TAG, "Startup reconciliation failed", e)
-                }
-                registerAsHomeIfOwner(devicePolicyManager, adminComponent)
-            }
+        policyExecutor.execute { performDeviceOwnerStartupTasks() }
+    }
+
+    /**
+     * Everything that must be true every time this app starts as Device Owner (app start or
+     * BOOT_COMPLETED — [com.phoneparent.receivers.BootReceiver] calls this too) and once the owner
+     * confirms seeing the emergency code ([acknowledgeEmergencyCode]): reconcile suspend state,
+     * (re-)apply the phase-6 user restrictions once setup is complete and the code has been
+     * confirmed as seen ([EmergencyUnlockGate.restrictionsApply]), re-pin HOME, and activate
+     * WebBlock. Once the code has been used, restrictions and WebBlock are lifted again instead,
+     * so an unlock interrupted before [applyEmergencyUnlock] finished still converges. All
+     * idempotent, so calling this on every start is safe.
+     */
+    fun performDeviceOwnerStartupTasks() {
+        if (!devicePolicyManager.isDeviceOwnerApp(packageName)) return
+        try {
+            policyEngine.reconcile()
+        } catch (e: Exception) {
+            Log.e(TAG, "Startup reconciliation failed", e)
         }
+        val record = emergencyUnlockStore.load()
+        val isSetUp = try {
+            policyEngine.isSetUp()
+        } catch (e: PolicyStoreCorruptException) {
+            Log.e(TAG, "Setup store unreadable, leaving user restrictions as they are", e)
+            false
+        }
+        val unlocked = record?.unlockedAt != null
+        if (unlocked) {
+            UserRestrictions.clear(devicePolicyManager, adminComponent)
+            webBlock.lift()
+        } else if (EmergencyUnlockGate.restrictionsApply(isSetUp, record)) {
+            UserRestrictions.apply(devicePolicyManager, adminComponent)
+        }
+        registerAsHomeIfOwner(devicePolicyManager, adminComponent)
+        webBlock.activateIfConfigured(unlocked)
+    }
+
+    /**
+     * Generates a fresh emergency unlock code, persists only its salted hash (replacing any
+     * earlier, unconfirmed one), and returns the plaintext for [EmergencyCodeRevealActivity] to
+     * show. The plaintext is kept only in memory ([pendingEmergencyCode]) until acknowledged,
+     * never persisted. Call on [policyExecutor].
+     */
+    fun issueEmergencyCode(): String {
+        val code = EmergencyUnlockCode.generate()
+        val salt = EmergencyUnlockCode.newSalt()
+        emergencyUnlockStore.save(EmergencyUnlockRecord(salt, EmergencyUnlockCode.hash(code, salt), Instant.now()))
+        pendingEmergencyCode = code
+        return code
+    }
+
+    /**
+     * If setup is complete but no code has been confirmed as seen, returns the code to reveal
+     * again; otherwise null. That is the same code issued earlier in this process while it is
+     * still the stored one ([pendingEmergencyCode], memory only), so resuming HOME never churns
+     * it; only when no plaintext survives (a new process after dying before acknowledgement) is a
+     * fresh code issued, since the old one was never persisted. Call on [policyExecutor].
+     */
+    fun reissueEmergencyCodeIfUnacknowledged(): String? {
+        val record = emergencyUnlockStore.load()
+        if (!EmergencyUnlockGate.needsReveal(policyEngine.isSetUp(), record)) return null
+        return EmergencyUnlockGate.reusableCode(record, pendingEmergencyCode) ?: issueEmergencyCode()
+    }
+
+    /**
+     * Records that the owner confirmed seeing [shownCode] and, now that there's a known way back
+     * out, applies the restrictions. Returns false, confirming nothing, for a stale code (since
+     * replaced by a reissue), which no longer unlocks anything. Call on [policyExecutor].
+     */
+    fun acknowledgeEmergencyCode(shownCode: String): Boolean {
+        val acknowledged = EmergencyUnlockGate.acknowledge(emergencyUnlockStore.load(), shownCode, Instant.now())
+            ?: return false
+        emergencyUnlockStore.save(acknowledged)
+        pendingEmergencyCode = null
+        performDeviceOwnerStartupTasks()
+        return true
+    }
+
+    /**
+     * Saves the WebBlock blocklist edited in [SettingsActivity], refusing (returning false) a
+     * removal after setup unless the emergency unlock has been used — see [WebBlockController].
+     * Reads the policy stores, so call it on [policyExecutor].
+     */
+    fun updateWebBlocklist(text: String): Boolean = webBlock.updateBlocklist(
+        text,
+        isSetUp = policyEngine.isSetUp(),
+        unlocked = emergencyUnlockStore.load()?.unlockedAt != null
+    )
+
+    /**
+     * The emergency unlock code's other half, called by [EmergencyUnlockActivity] once
+     * [com.phoneparent.policy.EmergencyUnlockGate] has already verified the code and persisted
+     * `unlockedAt` on the store: clears the phase-6 restrictions [UserRestrictions] applied, turns
+     * WebBlock off, and reconciles, which now unsuspends every package (see [PolicyEngine]'s
+     * `isEmergencyUnlocked` bypass) — together, "removes all restrictions" per PLAN.md's
+     * verification.
+     */
+    fun applyEmergencyUnlock() {
+        UserRestrictions.clear(devicePolicyManager, adminComponent)
+        webBlock.lift()
+        policyEngine.reconcile()
     }
 
     private fun buildNegotiator(db: PolicyDatabase, packageEnumerator: AndroidPackageEnumerator): Negotiator {

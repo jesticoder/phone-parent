@@ -69,7 +69,11 @@ class SetupActivity : AppCompatActivity() {
         app.policyExecutor.execute {
             val result = try {
                 if (app.policyEngine.isSetUp()) {
-                    mainHandler.post { finish() }
+                    val code = app.reissueEmergencyCodeIfUnacknowledged()
+                    mainHandler.post {
+                        if (code != null) showEmergencyCode(code)
+                        finish()
+                    }
                     return@execute
                 }
                 Result.success(SetupBootstrap.prefill(AndroidDefaultsDeriver(this).derive()))
@@ -119,8 +123,16 @@ class SetupActivity : AppCompatActivity() {
         btnConfirmSetup.isEnabled = false
         app.policyExecutor.execute {
             try {
+                // Issued just before the never-blocked list itself is committed, so setup can never
+                // be complete without a code (a retry after a failed completeSetup just replaces
+                // it). Restrictions only apply once EmergencyCodeRevealActivity's confirmation is
+                // done; until then a fresh code is re-issued and revealed instead.
+                val code = app.issueEmergencyCode()
                 app.policyEngine.completeSetup(setup)
-                mainHandler.post { finish() }
+                mainHandler.post {
+                    showEmergencyCode(code)
+                    finish()
+                }
             } catch (e: Exception) {
                 Log.e(TAG, "completeSetup failed", e)
                 mainHandler.post {
@@ -129,6 +141,10 @@ class SetupActivity : AppCompatActivity() {
                 }
             }
         }
+    }
+
+    private fun showEmergencyCode(code: String) {
+        startActivity(EmergencyCodeRevealActivity.intent(this, code))
     }
 
     private fun showError(message: String?) {

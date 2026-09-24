@@ -6,8 +6,10 @@
     android:background="#1C1C1C"
     android:fitsSystemWindows="true">
 
-    <!-- Small, unobtrusive gear to reach SettingsActivity (display prefs only — see
-         SettingsActivity's KDoc for why it can never become a policy bypass). -->
+    <!-- Small, unobtrusive controls: the gear reaches SettingsActivity (display prefs only —
+         see SettingsActivity's KDoc for why it can never become a policy bypass), kept separate
+         from the emergency-unlock control precisely so that invariant holds — the escape hatch
+         lives on its own control, never behind the gear. -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -16,6 +18,19 @@
         android:paddingStart="24dp"
         android:paddingEnd="24dp"
         android:paddingTop="8dp">
+
+        <TextView
+            android:id="@+id/tvEmergencyUnlockGear"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/emergency_unlock_gear"
+            android:textColor="#666666"
+            android:textSize="18sp"
+            android:padding="8dp"
+            android:contentDescription="@string/emergency_unlock_content_description"
+            android:clickable="true"
+            android:focusable="true"
+            android:background="?attr/selectableItemBackgroundBorderless" />
 
         <TextView
             android:id="@+id/tvSettingsGear"

@@ -107,3 +107,11 @@ class FakeExpiryScheduler : ExpiryScheduler {
 class MutableClock(var now: Instant) {
     fun get(): Instant = now
 }
+
+/** In-memory [ClockAnchorStore]. */
+class InMemoryClockAnchorStore(private var anchor: ClockAnchor? = null) : ClockAnchorStore {
+    override fun load(): ClockAnchor? = anchor
+    override fun save(anchor: ClockAnchor) {
+        this.anchor = anchor
+    }
+}

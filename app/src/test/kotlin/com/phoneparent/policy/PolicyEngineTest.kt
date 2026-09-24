@@ -46,13 +46,14 @@ class PolicyEngineTest {
         engine = engineWith(setupStore)
     }
 
-    private fun engineWith(store: PolicySetupStore) = PolicyEngine(
+    private fun engineWith(store: PolicySetupStore, isEmergencyUnlocked: () -> Boolean = { false }) = PolicyEngine(
         packageEnumerator = FakePackageEnumerator(launchable),
         setupStore = store,
         grantStore = grantStore,
         suspendController = suspendController,
         expiryScheduler = expiryScheduler,
         clock = clock::get,
+        isEmergencyUnlocked = isEmergencyUnlocked,
         onError = { message, _ -> errors += message }
     )
 
@@ -377,6 +378,43 @@ class PolicyEngineTest {
     fun `accessible packages is empty when the stored list is unreadable`() {
         setupStore.throwOnLoad = true
 
+        assertEquals(emptySet<String>(), engine.accessiblePackages())
+    }
+
+    @Test
+    fun `emergency unlock unsuspends every launchable package, not just the never-blocked list`() {
+        val engine = engineWith(setupStore, isEmergencyUnlocked = { true })
+
+        engine.reconcile()
+
+        assertEquals(emptySet<String>(), suspendController.suspended)
+    }
+
+    @Test
+    fun `emergency unlock keeps a package unsuspended even after an active grant expires`() {
+        val engine = engineWith(setupStore, isEmergencyUnlocked = { true })
+        engine.grant(setOf("com.example.a"), Duration.ofMinutes(1), "testing")
+
+        clock.now = clock.now.plus(Duration.ofMinutes(1).plusSeconds(1))
+        engine.reconcile()
+
+        assertEquals(emptySet<String>(), suspendController.suspended)
+    }
+
+    @Test
+    fun `emergency unlock makes every launchable package accessible`() {
+        val engine = engineWith(setupStore, isEmergencyUnlocked = { true })
+
+        assertEquals(launchable, engine.accessiblePackages())
+    }
+
+    @Test
+    fun `emergency unlock still enforces nothing before setup`() {
+        val engine = engineWith(FakePolicySetupStore(setup = null), isEmergencyUnlocked = { true })
+
+        engine.reconcile()
+
+        assertEquals(emptySet<String>(), suspendController.suspended)
         assertEquals(emptySet<String>(), engine.accessiblePackages())
     }
 }

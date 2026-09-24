@@ -23,6 +23,13 @@ class PolicyEngine(
     private val suspendController: SuspendController,
     private val expiryScheduler: ExpiryScheduler,
     private val clock: () -> Instant = { Instant.now() },
+    /** True once the emergency unlock code (phase 6) has been entered successfully. A one-way
+     *  escape hatch: while true, [reconcile] and [accessiblePackages] stop enforcing the stored
+     *  list entirely and leave every launchable package unsuspended, the same "removes all
+     *  restrictions" guarantee PLAN.md's verification names. The Android-side restriction clear
+     *  (`UserRestrictions.clear`) lives outside this class, alongside the code verification and
+     *  rate-limiting (see `EmergencyUnlockGate`) — this seam only needs the resulting boolean. */
+    private val isEmergencyUnlocked: () -> Boolean = { false },
     /** Kept as an injectable callback (rather than calling android.util.Log directly) so this
      *  class has no Android framework dependency and stays testable with plain JUnit. */
     private val onError: (String, Throwable) -> Unit = { _, _ -> }
@@ -57,6 +64,11 @@ class PolicyEngine(
             onError("Never-blocked list unreadable, leaving applied policy in place", e)
             return
         } ?: return
+
+        if (isEmergencyUnlocked()) {
+            suspendController.unsuspend(packageEnumerator.launchablePackages())
+            return
+        }
 
         val decision = PolicyDecider.decide(
             launchablePackages = packageEnumerator.launchablePackages(),
@@ -193,6 +205,8 @@ class PolicyEngine(
             onError("Never-blocked list unreadable while reading accessible packages", e)
             return emptySet()
         } ?: return emptySet()
+
+        if (isEmergencyUnlocked()) return packageEnumerator.launchablePackages()
 
         val activeGrantPackages = try {
             val now = clock()

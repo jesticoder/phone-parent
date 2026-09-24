@@ -55,6 +55,7 @@ class LauncherActivity : AppCompatActivity() {
     private lateinit var etAgentMessage: EditText
     private lateinit var btnAgentSend: Button
     private lateinit var tvSettingsGear: TextView
+    private lateinit var tvEmergencyUnlockGear: TextView
     private val app: PhoneParentApplication by lazy { application as PhoneParentApplication }
     private val launcherPrefs: LauncherPrefs by lazy { SharedPreferencesLauncherPrefs(applicationContext) }
 
@@ -66,8 +67,10 @@ class LauncherActivity : AppCompatActivity() {
         etAgentMessage = findViewById(R.id.etAgentMessage)
         btnAgentSend = findViewById(R.id.btnAgentSend)
         tvSettingsGear = findViewById(R.id.tvSettingsGear)
+        tvEmergencyUnlockGear = findViewById(R.id.tvEmergencyUnlockGear)
         btnAgentSend.setOnClickListener { onAskClicked() }
         tvSettingsGear.setOnClickListener { startActivity(Intent(this, SettingsActivity::class.java)) }
+        tvEmergencyUnlockGear.setOnClickListener { startActivity(Intent(this, EmergencyUnlockActivity::class.java)) }
     }
 
     private fun onAskClicked() {
@@ -98,6 +101,24 @@ class LauncherActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         loadAccessibleApps()
+        revealEmergencyCodeIfUnacknowledged()
+    }
+
+    /** Hardening setup isn't finished until the owner confirms seeing the emergency code, so an
+     *  unconfirmed reveal (task swiped away, Home pressed) is shown again with the same code; a
+     *  fresh one is issued only if the process died, since the plaintext lives in memory only. */
+    private fun revealEmergencyCodeIfUnacknowledged() {
+        app.policyExecutor.execute {
+            val code = try {
+                app.reissueEmergencyCodeIfUnacknowledged()
+            } catch (e: Exception) {
+                Log.e(TAG, "failed to check the emergency code acknowledgement", e)
+                null
+            } ?: return@execute
+            runOnUiThread {
+                startActivity(EmergencyCodeRevealActivity.intent(this, code))
+            }
+        }
     }
 
     private fun loadAccessibleApps() {

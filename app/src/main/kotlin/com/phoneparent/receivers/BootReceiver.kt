@@ -1,6 +1,5 @@
 package com.phoneparent.receivers
 
-import android.app.admin.DevicePolicyManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -8,9 +7,10 @@ import com.phoneparent.PhoneParentApplication
 
 /**
  * Alarms don't survive a reboot, and a grant that expired while the device was off must not
- * come back unsuspended just because nothing fired. Reconciling here re-arms every still-active
- * grant's alarm and re-suspends anything already past expiry, before the owner can open a
- * package that should no longer be allowed.
+ * come back unsuspended just because nothing fired. Nor do the phase-6 user restrictions survive
+ * a reboot on their own — Device Owner re-applies them fresh each boot the same way it re-derives
+ * suspend state. [PhoneParentApplication.performDeviceOwnerStartupTasks] is exactly what
+ * `onCreate()` already runs at app start, reused here so boot and start can't drift apart.
  */
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -20,10 +20,7 @@ class BootReceiver : BroadcastReceiver() {
         val pendingResult = goAsync()
         app.policyExecutor.execute {
             try {
-                val dpm = context.getSystemService(DevicePolicyManager::class.java)
-                if (dpm.isDeviceOwnerApp(context.packageName)) {
-                    app.policyEngine.reconcile()
-                }
+                app.performDeviceOwnerStartupTasks()
             } finally {
                 pendingResult.finish()
             }

@@ -102,7 +102,7 @@ Shut down with `adb emu kill` when done.
   fakes in `policy/Fakes.kt` for every Android-facing seam plus a `MutableClock`. Robolectric only
   where the behaviour is framework behaviour: `AndroidDefaultsDeriverTest` (`PackageManager`
   intent resolution) and `data/RoomPolicySetupStoreTest` (real Room schema, pinned-row deletes,
-  and the v1->v3 migration chain). Run with `./gradlew testDebugUnitTest`. CI
+  and the v1->v5 migration chain). Run with `./gradlew testDebugUnitTest`. CI
   (`.github/workflows/ci.yml`) runs this and `assembleDebug` on every PR; it does not run the
   emulator.
 
@@ -188,6 +188,67 @@ Shut down with `adb emu kill` when done.
   filter, `exported="false"`). Absence degrades like usage/DND access: the system never binds the
   service, `AndroidNotificationGateStatus` reports unavailable, and `ContextBuilder` /
   `allow_contact`'s result tell the agent so it can warn the user. Nothing crashes.
+
+## Hardening (phase 6)
+
+- **User restrictions**: `UserRestrictions` (`app/src/main/kotlin/com/phoneparent/policy/UserRestrictions.kt`)
+  holds the fixed set (`DISALLOW_FACTORY_RESET`, `SAFE_BOOT`, `DEBUGGING_FEATURES`, `APPS_CONTROL`,
+  `INSTALL_APPS`, `ADD_USER`, `CONFIG_DATE_TIME`) and applies/clears them via `DevicePolicyManager`.
+  `PhoneParentApplication.performDeviceOwnerStartupTasks()` — the one method both `onCreate()` and
+  `BootReceiver` call, and `acknowledgeEmergencyCode()` — (re-)applies them every start once setup
+  is complete and the owner has confirmed seeing the unlock code, until the code is used
+  (`EmergencyUnlockGate.restrictionsApply`; never earlier, which could leave no way out). Once
+  used, it clears them and lifts WebBlock instead, so an interrupted unlock converges;
+  `addUserRestriction` no-ops if already set, so this needs no separate "already applied" check.
+- **Emergency unlock code**: generated once by `SetupActivity` just before `completeSetup()` (so a
+  failed save can't leave setup done with no code),
+  shown by `EmergencyCodeRevealActivity` (plaintext passed only via an Intent extra, confirmation
+  checkbox gates Continue, which records `EmergencyUnlockRecord.acknowledgedAt`; until then
+  `LauncherActivity` reveals it again — the same code while its plaintext survives in memory
+  (`pendingEmergencyCode`, never persisted), a fresh one after process death; the screen is
+  `singleInstance`, warns when its code is swapped, and a replaced code can't be confirmed), and immediately hashed
+  (`EmergencyUnlockCode`, PBKDF2WithHmacSHA256 + a random salt) into `EmergencyUnlockStore` — the
+  plaintext is never persisted. `EmergencyUnlockActivity`, reachable from its own control on
+  `LauncherActivity` (deliberately separate from the Settings gear — see `SettingsActivity`'s
+  KDoc on why that screen may never gain this path), calls the pure `EmergencyUnlockGate.attempt()`
+  for verification and rate limiting (lockout after `MAX_ATTEMPTS_BEFORE_LOCKOUT` wrong tries).
+  On success it calls `PhoneParentApplication.applyEmergencyUnlock()`, which clears every
+  `UserRestrictions` entry, turns WebBlock off, and reconciles: `PolicyEngine`'s `isEmergencyUnlocked` seam then makes
+  `reconcile()`/`accessiblePackages()` unsuspend every launchable package instead of deciding
+  against the stored list — together, "removes all restrictions" per PLAN.md's verification. This
+  is one-way (`EmergencyUnlockRecord.unlockedAt`), not a temporary grant.
+- **Clock rollback**: expiry is wall-clock based (`Grant.isActiveAt`), so winding the system clock
+  back would defer an RTC alarm and every reconciliation check, extending a grant indefinitely
+  with no signal. `DISALLOW_CONFIG_DATE_TIME`
+  (above) is the primary defense; `MonotonicClock` (`policy/MonotonicClock.kt`) is the cross-check
+  for whenever that restriction doesn't apply (before setup, or after an emergency unlock clears
+  it). It wraps `Instant.now()` as PolicyEngine's `clock` — nothing in `PolicyEngine`/`Grant`
+  itself changed — so the effective time is always the later of the raw wall clock and "the last
+  known-good reading plus however much `SystemClock.elapsedRealtime()` has genuinely ticked since
+  then": a backward wall-clock jump can end a grant early but never extend one.
+  `AlarmManagerExpiryScheduler` takes the same clock and arms `ELAPSED_REALTIME_WAKEUP` at "expiry
+  minus effective now" from now, so the alarm isn't deferred either. A reboot resets
+  `elapsedRealtime()`, so a negative delta against the persisted anchor (`ClockAnchorStore`, plain
+  SharedPreferences) means a reboot happened, not that time ran backward, and the effective clock
+  holds at its last known-good reading until a fresh anchor is established in the new boot session.
+  See the KDoc on `MonotonicClock.now()`.
+- **WebBlock**: `webblock/WebBlockVpnService` is a first cut, DNS-level only (PLAN.md: "no TLS
+  inspection"). It routes only DNS through the tun (a virtual resolver address, distinct from the
+  tun's own address, plus the upstream's; not `0.0.0.0/0`), so it never needs a generic TCP/UDP passthrough relay for ordinary traffic — that
+  traffic stays on the normal network path untouched. `webblock/DnsPacket` (pure, unit-tested) does
+  all IPv4/UDP/DNS parsing and building; `webblock/BlockList` (pure, unit-tested) does the
+  domain/subdomain matching; the blocklist is configured in `SettingsActivity`, stored by
+  `webblock/WebBlockPrefs`, and re-read per query. `webblock/WebBlockController` (unit-tested) owns
+  the rules: the list is add-only after setup (removal only via the emergency unlock, which also
+  turns WebBlock off), and it's activated as an always-on VPN via
+  `DevicePolicyManager.setAlwaysOnVpnPackage` once a blocklist is configured (no user consent
+  dialog needed under Device Owner) — but **not yet with lockdown**: lockdown forces all traffic
+  through the tun, and a DNS-only route would leave every non-DNS packet with nowhere to go.
+  Undefeatable enforcement (surviving a manual "turn this VPN off" in Settings) needs that
+  passthrough relay built first — deferred; until then this only closes the DNS/browser-workaround
+  hole (PLAN.md failure mode #2) for traffic that actually resolves through the configured
+  upstream, not as an unblockable interception layer. Don't wire lockdown without that relay: it
+  would break all non-DNS connectivity, not harden anything.
 
 ## Maintaining this file
 
