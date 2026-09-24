@@ -105,7 +105,8 @@ class LauncherActivity : AppCompatActivity() {
     }
 
     /** Hardening setup isn't finished until the owner confirms seeing the emergency code, so an
-     *  unconfirmed reveal (process died, task swiped away) is shown again with a fresh code. */
+     *  unconfirmed reveal (task swiped away, Home pressed) is shown again with the same code; a
+     *  fresh one is issued only if the process died, since the plaintext lives in memory only. */
     private fun revealEmergencyCodeIfUnacknowledged() {
         app.policyExecutor.execute {
             val code = try {

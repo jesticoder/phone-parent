@@ -16,9 +16,10 @@ import androidx.appcompat.app.AppCompatActivity
  * [com.phoneparent.policy.EmergencyUnlockCode] and [PhoneParentApplication.issueEmergencyCode],
  * which already hashed and stored it before launching this screen). The owner must tick the
  * confirmation box before Continue is reachable; Continue records the acknowledgement, and only
- * then do the phase-6 restrictions apply. If this screen is left without confirming, a fresh code
- * is issued and this screen shown again ([PhoneParentApplication.reissueEmergencyCodeIfUnacknowledged]);
- * a code replaced that way can't be confirmed (see [onContinueClicked]).
+ * then do the phase-6 restrictions apply. If this screen is left without confirming, it is shown
+ * again with the same code, or with a fresh one only after process death lost the in-memory
+ * plaintext ([PhoneParentApplication.reissueEmergencyCodeIfUnacknowledged]); a code replaced that
+ * way can't be confirmed (see [onContinueClicked]).
  */
 class EmergencyCodeRevealActivity : AppCompatActivity() {
 
