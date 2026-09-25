@@ -35,6 +35,12 @@ object AgentTools {
                 "reason" to mapOf(
                     "type" to "string",
                     "description" to "The user's stated need, in a few words, as you understood it."
+                ),
+                "scrolling_expected" to mapOf(
+                    "type" to "boolean",
+                    "description" to "Flexible mode's monitor treats a long run of scrolling as drift from the " +
+                        "purpose. Set true when the purpose itself involves scrolling (reading, browsing, looking " +
+                        "through photos). Defaults to false."
                 )
             ),
             required = listOf("packages", "minutes", "reason")

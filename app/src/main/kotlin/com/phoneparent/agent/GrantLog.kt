@@ -13,7 +13,11 @@ enum class LogKind {
     /** The agent's final reply to a request. */
     REPLY,
     /** The negotiation could not finish (offline, API error, tool-loop cap); nothing was decided by it. */
-    FAILED
+    FAILED,
+    /** Flexible mode's monitor flagged drift in a granted app and nudged the user (see `com.phoneparent.monitor`). */
+    DRIFT,
+    /** The monitor re-blocked a drifting app after its grace window, by revoking its grant. */
+    REBLOCKED
 }
 
 data class LogEntry(

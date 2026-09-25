@@ -22,8 +22,13 @@ import com.phoneparent.data.PolicyDatabase
 import com.phoneparent.data.RoomContactAllowanceStore
 import com.phoneparent.data.RoomEmergencyUnlockStore
 import com.phoneparent.data.RoomGrantLog
+import com.phoneparent.data.RoomGrantPurposeStore
 import com.phoneparent.data.RoomGrantStore
 import com.phoneparent.data.RoomPolicySetupStore
+import com.phoneparent.monitor.DriftMonitor
+import com.phoneparent.monitor.GrantPurposeStore
+import com.phoneparent.monitor.MonitorPolicy
+import com.phoneparent.monitor.VisionJudge
 import com.phoneparent.policy.AlarmManagerExpiryScheduler
 import com.phoneparent.policy.AndroidPackageEnumerator
 import com.phoneparent.policy.DevicePolicySuspendController
@@ -52,6 +57,10 @@ import java.util.concurrent.Executors
  * Also wires the phase-4 [Negotiator], which runs on its own [agentExecutor]: a model round-trip
  * takes seconds and must not hold the policy thread, so its tools hop onto [policyExecutor] for
  * each PolicyEngine call instead.
+ *
+ * And flexible mode's behavioural monitor: the shared [driftMonitor] state (fed by [MonitorService],
+ * appealed from [LauncherActivity]), [monitorPolicy] for its reads and re-blocks, and [visionJudge],
+ * which shares the agent's API client factory and key store.
  */
 class PhoneParentApplication : Application() {
 
@@ -64,6 +73,22 @@ class PhoneParentApplication : Application() {
     val agentExecutor: ExecutorService = Executors.newSingleThreadExecutor()
 
     val apiKeyStore: ApiKeyStore by lazy { EncryptedApiKeyStore(this) }
+
+    /** One Claude API client factory for the negotiation agent and the monitor's vision check alike. */
+    private val messagesClientFactory = AnthropicMessagesClientFactory()
+
+    /** The effective clock policy runs on (see [MonotonicClock]); the monitor times its rules by it too. */
+    lateinit var clock: () -> Instant
+        private set
+
+    /** Flexible mode's drift state, shared by [MonitorService] and [LauncherActivity]'s appeal. */
+    val driftMonitor = DriftMonitor()
+
+    lateinit var monitorPolicy: MonitorPolicy
+        private set
+
+    lateinit var visionJudge: VisionJudge
+        private set
 
     lateinit var negotiator: Negotiator
         private set
@@ -100,6 +125,7 @@ class PhoneParentApplication : Application() {
             elapsedRealtimeMillis = { SystemClock.elapsedRealtime() },
             anchorStore = SharedPreferencesClockAnchorStore(this)
         )
+        clock = monotonicClock::now
 
         val packageEnumerator = AndroidPackageEnumerator(packageManager)
         policyEngine = PolicyEngine(
@@ -112,7 +138,9 @@ class PhoneParentApplication : Application() {
             isEmergencyUnlocked = { emergencyUnlockStore.load()?.unlockedAt != null },
             onError = { message, throwable -> Log.e(TAG, message, throwable) }
         )
-        negotiator = buildNegotiator(db, packageEnumerator)
+        val purposes = RoomGrantPurposeStore(db.grantPurposeDao())
+        negotiator = buildNegotiator(db, packageEnumerator, purposes)
+        buildMonitor(db, purposes)
 
         // Whatever the store says must be made true of actual suspend state before anything
         // else runs, in case the process died mid-transition or a grant expired while it was
@@ -222,7 +250,30 @@ class PhoneParentApplication : Application() {
         policyEngine.reconcile()
     }
 
-    private fun buildNegotiator(db: PolicyDatabase, packageEnumerator: AndroidPackageEnumerator): Negotiator {
+    private fun buildMonitor(db: PolicyDatabase, purposes: GrantPurposeStore) {
+        monitorPolicy = MonitorPolicy(
+            policyEngine = policyEngine,
+            purposes = purposes,
+            policy = ExecutorPolicyRunner(policyExecutor),
+            log = RoomGrantLog(db.agentLogDao()),
+            labeler = PackageManagerLabeler(packageManager),
+            selfPackage = packageName,
+            isEmergencyUnlocked = { emergencyUnlockStore.load()?.unlockedAt != null },
+            clock = clock,
+            onError = { message, throwable -> Log.e(TAG, message, throwable) }
+        )
+        visionJudge = VisionJudge(
+            clientFactory = messagesClientFactory,
+            apiKeys = apiKeyStore,
+            onError = { message, throwable -> Log.w(TAG, message, throwable) }
+        )
+    }
+
+    private fun buildNegotiator(
+        db: PolicyDatabase,
+        packageEnumerator: AndroidPackageEnumerator,
+        purposes: GrantPurposeStore
+    ): Negotiator {
         val labeler = PackageManagerLabeler(packageManager)
         val dnd = NotificationManagerDnd(getSystemService(NotificationManager::class.java))
         val contacts = RoomContactAllowanceStore(db.contactAllowanceDao())
@@ -239,10 +290,11 @@ class PhoneParentApplication : Application() {
             contacts = contacts,
             log = grantLog,
             policy = policyRunner,
-            gateStatus = gateStatus
+            gateStatus = gateStatus,
+            monitoringStatus = AndroidMonitoringStatus(this)
         )
         return Negotiator(
-            clientFactory = AnthropicMessagesClientFactory(),
+            clientFactory = messagesClientFactory,
             apiKeys = apiKeyStore,
             contextBuilder = contextBuilder,
             toolbox = AgentToolbox(
@@ -255,6 +307,7 @@ class PhoneParentApplication : Application() {
                 contextBuilder = contextBuilder,
                 policy = policyRunner,
                 gateStatus = gateStatus,
+                purposes = purposes,
                 onError = logError
             ),
             log = grantLog,

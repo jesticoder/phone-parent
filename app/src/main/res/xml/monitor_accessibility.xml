@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Flexible mode's behavioural monitor (MonitorService). Deliberately minimal:
+     - no window-content access (canRetrieveWindowContent=false): events only carry their type and
+       package for classification; the screen's text is never read;
+     - canTakeScreenshot for the occasional vision check on sustained passive dwell only;
+     - notificationTimeout="0": the platform debounces each event type by this timeout, so any
+       non-zero value turns a continuous scroll into a single event (see MonitorConfig's KDoc);
+     - the event types here are the full set; the service narrows itself to window changes only
+       whenever no granted app is being monitored. -->
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:accessibilityEventTypes="typeViewScrolled|typeViewTextChanged|typeViewClicked|typeWindowStateChanged"
+    android:accessibilityFeedbackType="feedbackGeneric"
+    android:notificationTimeout="0"
+    android:canRetrieveWindowContent="false"
+    android:canTakeScreenshot="true"
+    android:isAccessibilityTool="false"
+    android:description="@string/monitor_service_description"
+    android:summary="@string/monitor_service_summary" />

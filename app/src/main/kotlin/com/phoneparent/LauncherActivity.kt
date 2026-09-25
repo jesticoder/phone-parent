@@ -1,5 +1,6 @@
 package com.phoneparent
 
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.ColorMatrix
@@ -18,6 +19,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import com.phoneparent.agent.NegotiationResult
+import com.phoneparent.policy.OperatingMode
 
 /**
  * The real entry point from phase 3 on: registered as HOME/DEFAULT in the manifest and, once
@@ -42,12 +44,29 @@ import com.phoneparent.agent.NegotiationResult
  * [com.phoneparent.agent.Negotiator] in plain language. Its reply is shown as plain text and the
  * grid is re-read afterwards, so a granted app simply appears (and disappears again on expiry,
  * on the next resume).
+ *
+ * Flexible mode's monitor adds two things. An appeal from [MonitorService]'s nudge arrives here
+ * ([appealIntent]) with the drift context shown and pre-filled into the chat box; the negotiation
+ * that follows settles it ([com.phoneparent.monitor.DriftMonitor.resolveAppeal]) and the agent
+ * decides with its own tools. And in flexible mode with the accessibility service off, a small
+ * "monitoring off" control leads to [MonitoringOnboardingActivity] — never a block.
  */
 class LauncherActivity : AppCompatActivity() {
 
     companion object {
         private const val TAG = "PhoneParentLauncher"
         private const val COLUMN_COUNT = 4
+        private const val EXTRA_APPEAL_PACKAGE = "com.phoneparent.extra.APPEAL_PACKAGE"
+        private const val EXTRA_APPEAL_CONTEXT = "com.phoneparent.extra.APPEAL_CONTEXT"
+        private const val EXTRA_APPEAL_PROMPT = "com.phoneparent.extra.APPEAL_PROMPT"
+
+        /** Opens HOME with an appeal against [packageName]'s drift nudge pre-filled into the chat. */
+        fun appealIntent(context: Context, packageName: String, driftContext: String, prompt: String): Intent =
+            Intent(context, LauncherActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                .putExtra(EXTRA_APPEAL_PACKAGE, packageName)
+                .putExtra(EXTRA_APPEAL_CONTEXT, driftContext)
+                .putExtra(EXTRA_APPEAL_PROMPT, prompt)
     }
 
     private lateinit var glApps: GridLayout
@@ -56,6 +75,10 @@ class LauncherActivity : AppCompatActivity() {
     private lateinit var btnAgentSend: Button
     private lateinit var tvSettingsGear: TextView
     private lateinit var tvEmergencyUnlockGear: TextView
+    private lateinit var tvMonitoringOff: TextView
+
+    /** The app whose drift the next message appeals, while an appeal is being written. */
+    private var appealPackage: String? = null
     private val app: PhoneParentApplication by lazy { application as PhoneParentApplication }
     private val launcherPrefs: LauncherPrefs by lazy { SharedPreferencesLauncherPrefs(applicationContext) }
 
@@ -71,6 +94,25 @@ class LauncherActivity : AppCompatActivity() {
         btnAgentSend.setOnClickListener { onAskClicked() }
         tvSettingsGear.setOnClickListener { startActivity(Intent(this, SettingsActivity::class.java)) }
         tvEmergencyUnlockGear.setOnClickListener { startActivity(Intent(this, EmergencyUnlockActivity::class.java)) }
+        tvMonitoringOff = findViewById(R.id.tvMonitoringOff)
+        tvMonitoringOff.setOnClickListener { startActivity(Intent(this, MonitoringOnboardingActivity::class.java)) }
+        handleAppeal(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleAppeal(intent)
+    }
+
+    private fun handleAppeal(intent: Intent) {
+        val packageName = intent.getStringExtra(EXTRA_APPEAL_PACKAGE) ?: return
+        intent.removeExtra(EXTRA_APPEAL_PACKAGE)
+        appealPackage = packageName
+        tvAgentReply.text = intent.getStringExtra(EXTRA_APPEAL_CONTEXT).orEmpty()
+        etAgentMessage.setText(intent.getStringExtra(EXTRA_APPEAL_PROMPT).orEmpty())
+        etAgentMessage.setSelection(etAgentMessage.text.length)
+        etAgentMessage.requestFocus()
     }
 
     private fun onAskClicked() {
@@ -78,6 +120,8 @@ class LauncherActivity : AppCompatActivity() {
         if (message.isEmpty()) return
         btnAgentSend.isEnabled = false
         tvAgentReply.text = getString(R.string.agent_thinking)
+        val appealFor = appealPackage
+        appealPackage = null
         app.agentExecutor.execute {
             val result = try {
                 app.negotiator.negotiate(message)
@@ -85,6 +129,9 @@ class LauncherActivity : AppCompatActivity() {
                 Log.e(TAG, "negotiation crashed", e)
                 NegotiationResult.Failed("Something went wrong; try again.")
             }
+            // The agent has decided with its own tools (revoke, or leave the grant); if it couldn't
+            // be reached, the held re-block goes ahead.
+            if (appealFor != null) app.driftMonitor.resolveAppeal(appealFor, agentAnswered = result is NegotiationResult.Reply)
             runOnUiThread {
                 if (isDestroyed) return@runOnUiThread
                 btnAgentSend.isEnabled = true
@@ -106,7 +153,9 @@ class LauncherActivity : AppCompatActivity() {
 
     /** Hardening setup isn't finished until the owner confirms seeing the emergency code, so an
      *  unconfirmed reveal (task swiped away, Home pressed) is shown again with the same code; a
-     *  fresh one is issued only if the process died, since the plaintext lives in memory only. */
+     *  fresh one is issued only if the process died, since the plaintext lives in memory only.
+     *  Then refreshes the monitoring state ([refreshMonitoringState]), which waits for the reveal
+     *  to be out of the way before opening onboarding on its own. */
     private fun revealEmergencyCodeIfUnacknowledged() {
         app.policyExecutor.execute {
             val code = try {
@@ -114,10 +163,30 @@ class LauncherActivity : AppCompatActivity() {
             } catch (e: Exception) {
                 Log.e(TAG, "failed to check the emergency code acknowledgement", e)
                 null
-            } ?: return@execute
-            runOnUiThread {
-                startActivity(EmergencyCodeRevealActivity.intent(this, code))
             }
+            if (code != null) runOnUiThread { startActivity(EmergencyCodeRevealActivity.intent(this, code)) }
+            refreshMonitoringState(mayOnboard = code == null)
+        }
+    }
+
+    /**
+     * Flexible mode with the monitoring service off: show the unobtrusive "monitoring off" control,
+     * and, when [mayOnboard], the onboarding screen once on its own. Commitment mode never monitors,
+     * so shows neither. Runs on the policy executor.
+     */
+    private fun refreshMonitoringState(mayOnboard: Boolean) {
+        val flexible = try {
+            app.policyEngine.setupSnapshot()?.mode == OperatingMode.FLEXIBLE
+        } catch (e: Exception) {
+            Log.e(TAG, "failed to read the operating mode", e)
+            false
+        }
+        val off = flexible && !AndroidMonitoringStatus(this).enabled()
+        val onboardNow = off && mayOnboard && MonitoringOnboardingActivity.claimFirstShow(this)
+        runOnUiThread {
+            if (isDestroyed) return@runOnUiThread
+            tvMonitoringOff.visibility = if (off) View.VISIBLE else View.GONE
+            if (onboardNow) startActivity(Intent(this, MonitoringOnboardingActivity::class.java))
         }
     }
 

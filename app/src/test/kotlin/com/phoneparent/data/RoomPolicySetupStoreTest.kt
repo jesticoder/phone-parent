@@ -94,7 +94,7 @@ class RoomPolicySetupStoreTest {
     }
 
     @Test
-    fun `a v1 database migrates through v5, keeping grants, leaving setup to run, adding the agent log`() {
+    fun `a v1 database migrates through v6, keeping grants, leaving setup to run, adding the agent log`() {
         val name = "migration-test.db"
         context.deleteDatabase(name)
         SQLiteDatabase.openOrCreateDatabase(context.getDatabasePath(name).apply { parentFile?.mkdirs() }, null).use { v1 ->
@@ -111,20 +111,23 @@ class RoomPolicySetupStoreTest {
         val migrated = Room.databaseBuilder(context, PolicyDatabase::class.java, name)
             .addMigrations(
                 PolicyDatabase.MIGRATION_1_2, PolicyDatabase.MIGRATION_2_3,
-                PolicyDatabase.MIGRATION_3_4, PolicyDatabase.MIGRATION_4_5
+                PolicyDatabase.MIGRATION_3_4, PolicyDatabase.MIGRATION_4_5, PolicyDatabase.MIGRATION_5_6
             )
             .allowMainThreadQueries()
             .build()
         try {
-            // Opening validates the migrated schema against the entities, so a v2->v3/v3->v4/v4->v5
-            // CREATE that drifted from AgentLogEntity/ContactAllowanceEntity/EmergencyUnlockEntity
-            // fails here.
+            // Opening validates the migrated schema against the entities, so a v2->v3 ... v5->v6
+            // CREATE that drifted from AgentLogEntity/ContactAllowanceEntity/EmergencyUnlockEntity/
+            // GrantPurposeEntity fails here.
             assertEquals(1, RoomGrantStore(migrated.grantDao()).activeGrants().size)
             assertNull(RoomPolicySetupStore(migrated.policySetupDao()).load())
             assertNull(RoomEmergencyUnlockStore(migrated.emergencyUnlockDao()).load())
             val log = RoomGrantLog(migrated.agentLogDao())
             log.append(LogEntry(Instant.EPOCH, "n", LogKind.CLAIM, "hi"))
             assertEquals(1, log.since(Instant.EPOCH, 10).size)
+            val purposes = RoomGrantPurposeStore(migrated.grantPurposeDao())
+            purposes.save("b", scrollingExpected = true)
+            assertEquals(setOf("b"), purposes.scrollingExpected(listOf("b", "other")))
         } finally {
             migrated.close()
             context.deleteDatabase(name)

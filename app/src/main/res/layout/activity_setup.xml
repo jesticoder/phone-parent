@@ -70,7 +70,7 @@
                 android:id="@+id/rbFlexible"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Flexible: the agent steers the list by your goals (later phase)" />
+                android:text="Flexible: the agent steers access by your goals, and can watch granted apps for drift" />
 
         </RadioGroup>
 

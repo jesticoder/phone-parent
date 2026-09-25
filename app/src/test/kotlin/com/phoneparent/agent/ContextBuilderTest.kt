@@ -113,4 +113,31 @@ class ContextBuilderTest {
 
         assertThrows(SetupIncompleteException::class.java) { builder.build() }
     }
+
+    @Test
+    fun `flexible mode tells the agent whether behaviour monitoring is on, commitment mode says nothing`() {
+        val h = AgentHarness(mode = OperatingMode.FLEXIBLE)
+        assertTrue(h.contextBuilder.situation().contains("Behaviour monitoring: off (the accessibility service isn't enabled"))
+        h.monitoringStatus.enabled = true
+        assertTrue(h.contextBuilder.situation().contains("Behaviour monitoring: on"))
+
+        val commitment = AgentHarness(mode = OperatingMode.COMMITMENT)
+        commitment.monitoringStatus.enabled = true
+        assertFalse(commitment.contextBuilder.situation().contains("Behaviour monitoring"))
+    }
+
+    @Test
+    fun `drift events show in the log, and the flexible profile explains drift and appeals`() {
+        val h = AgentHarness(mode = OperatingMode.FLEXIBLE)
+        h.log.append(LogEntry(h.clock.now, "monitor-1", LogKind.DRIFT, "Instagram (grant_id=b1): sustained scrolling", "b1"))
+        h.log.append(LogEntry(h.clock.now, "monitor-2", LogKind.REBLOCKED, "Instagram re-blocked after drift (scrolling)", "b1"))
+
+        val prompt = h.contextBuilder.build()
+
+        assertTrue(prompt.situation.contains("monitor flagged drift: Instagram (grant_id=b1): sustained scrolling"))
+        assertTrue(prompt.situation.contains("monitor re-blocked: Instagram re-blocked after drift (scrolling)"))
+        assertTrue(prompt.profile.contains("scrolling_expected"))
+        assertTrue(prompt.profile.contains("\"Appeal:\""))
+        assertFalse(AgentHarness(mode = OperatingMode.COMMITMENT).contextBuilder.build().profile.contains("Appeal:"))
+    }
 }

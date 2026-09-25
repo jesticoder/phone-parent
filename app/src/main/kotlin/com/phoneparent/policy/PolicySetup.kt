@@ -15,7 +15,8 @@ enum class OperatingMode {
      *  system prompt carries those goals and it negotiates time-boxed grants against them
      *  (commitment-mode negotiations get no goals and are told to be strict). The stored list
      *  itself still can't be added to — every agent grant is time-boxed, never a permanent
-     *  addition — and behaviour-based re-blocks are a later phase. */
+     *  addition. Behaviour-based re-blocks of those grants come from the monitor
+     *  (`com.phoneparent.monitor`), once the user enables its accessibility service. */
     FLEXIBLE
 }
 
