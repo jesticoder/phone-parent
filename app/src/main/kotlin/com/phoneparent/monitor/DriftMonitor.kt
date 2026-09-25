@@ -68,6 +68,7 @@ class DriftMonitor(private val config: MonitorConfig = MonitorConfig.DEFAULT) {
     private var scope = MonitorScope.EMPTY
     private var transientPackages: Set<String> = emptySet()
     private var overlayPackages: Set<String> = emptySet()
+    private var covered = false
     private var scrollingSince: Instant? = null
     private var visionInFlight: String? = null
     private val lastVisionAt = mutableMapOf<String, Instant>()
@@ -76,8 +77,10 @@ class DriftMonitor(private val config: MonitorConfig = MonitorConfig.DEFAULT) {
 
     /**
      * Packages whose events say nothing about the foreground app (system UI, keyboards). An event
-     * from one of [overlays] (the notification shade, volume panel) means something may cover the
-     * app, so it restarts the passive-dwell clock: a screenshot needs a fresh stretch of quiet.
+     * from one of [overlays] (the notification shade, volume panel) marks the app as covered: no
+     * screenshot is taken until the next event from an app, or until the foreground is left. There
+     * is no telling when the shade closes, so vision stays paused until then; scrolling and typing
+     * detection carry on.
      */
     @Synchronized
     fun setTransientPackages(packages: Set<String>, overlays: Set<String> = emptySet()) {
@@ -89,10 +92,10 @@ class DriftMonitor(private val config: MonitorConfig = MonitorConfig.DEFAULT) {
     @Synchronized
     fun foregroundPackage(): String? = classifier.packageName
 
-    /** Whether [packageName] is still the foreground app in passive dwell at [now], e.g. when its screenshot arrives. */
+    /** Whether [packageName] is still the uncovered foreground app in passive dwell at [now], e.g. when its screenshot arrives. */
     @Synchronized
     fun isDwellingIn(packageName: String, now: Instant): Boolean =
-        classifier.packageName == packageName && classifier.classify(now) == InteractionState.PASSIVE_DWELL
+        !covered && classifier.packageName == packageName && classifier.classify(now) == InteractionState.PASSIVE_DWELL
 
     /** True while anything time-based can still happen: a monitored app exists or a drift is pending. */
     @Synchronized
@@ -120,9 +123,10 @@ class DriftMonitor(private val config: MonitorConfig = MonitorConfig.DEFAULT) {
     @Synchronized
     fun onEvent(event: InteractionEvent): List<MonitorAction> {
         if (event.packageName in transientPackages) {
-            if (event.packageName in overlayPackages) classifier.touch(event.at)
+            if (event.packageName in overlayPackages) covered = true
             return emptyList()
         }
+        covered = false
         if (event.packageName != classifier.packageName) scrollingSince = null
         classifier.record(event)
         return evaluate(event.at)
@@ -137,6 +141,7 @@ class DriftMonitor(private val config: MonitorConfig = MonitorConfig.DEFAULT) {
     fun leaveForeground() {
         classifier.reset()
         scrollingSince = null
+        covered = false
     }
 
     @Synchronized
@@ -204,7 +209,7 @@ class DriftMonitor(private val config: MonitorConfig = MonitorConfig.DEFAULT) {
             }
             InteractionState.PASSIVE_DWELL -> {
                 scrollingSince = null
-                if (visionDue(app!!, now)) {
+                if (!covered && visionDue(app!!, now)) {
                     visionInFlight = app.packageName
                     lastVisionAt[app.packageName] = now
                     actions += MonitorAction.CheckVision(app, scope.goals)

@@ -280,7 +280,9 @@ Shut down with `adb emu kill` when done.
   (`onDestroy`).
 - **Privacy boundary**: `canRetrieveWindowContent="false"`; event text is never read; screenshots
   are downscaled JPEG in memory, sent only in that one vision request, never written; only an
-  off-goal verdict plus a coarse `ACTIVITIES` label is logged. Onboarding copy
+  off-goal verdict plus a coarse `ACTIVITIES` label is logged. Any systemui event marks the app
+  covered (the shade may show others' notifications): no screenshot until the next app event or
+  screen-off. Privacy over detection, deliberately — don't time-bound it. Onboarding copy
   (`MonitoringOnboardingActivity`, strings.xml) must stay exactly as true as the code.
 - **Enabling**: Device Owner can't enable an accessibility service; the user switches it on in
   Settings > Accessibility (onboarding explains why). Over adb for testing:

@@ -65,11 +65,6 @@ class InteractionClassifier(private val config: MonitorConfig = MonitorConfig.DE
         prune(event.at)
     }
 
-    /** Restarts the current app's dwell clock at [at] without recording an event for it. */
-    fun touch(at: Instant) {
-        if (packageName != null) lastActivityAt = at
-    }
-
     /** Forgets the current app, e.g. when the screen goes off. */
     fun reset() {
         packageName = null

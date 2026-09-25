@@ -75,18 +75,25 @@ class DriftMonitorTest {
     }
 
     @Test
-    fun `the notification shade restarts the dwell clock, so vision waits for a fresh stretch of quiet`() {
+    fun `the notification shade covers the app, so no screenshot until the app sends an event again`() {
         monitor.setTransientPackages(setOf(KEYBOARD), overlays = setOf(SYSTEM_UI))
         event(InteractionKind.WINDOW_CHANGE)
-        tickAt(now.plus(config.passiveDwellAfter).minusSeconds(5))
         event(InteractionKind.WINDOW_CHANGE, pkg = SYSTEM_UI)
-        val shadeAt = now
 
-        assertEquals(INSTAGRAM, monitor.foregroundPackage())
-        assertFalse(monitor.isDwellingIn(INSTAGRAM, shadeAt))
-        assertTrue(tickAt(shadeAt.plus(config.passiveDwellAfter).minusSeconds(1)).none { it is MonitorAction.CheckVision })
+        assertTrue(tickAt(now.plus(Duration.ofMinutes(10))).none { it is MonitorAction.CheckVision })
+        assertFalse(monitor.isDwellingIn(INSTAGRAM, now))
+    }
 
-        assertEquals(1, tickAt(shadeAt.plus(config.passiveDwellAfter)).filterIsInstance<MonitorAction.CheckVision>().size)
+    @Test
+    fun `an app event after the shade lets vision resume`() {
+        monitor.setTransientPackages(setOf(KEYBOARD), overlays = setOf(SYSTEM_UI))
+        event(InteractionKind.WINDOW_CHANGE)
+        event(InteractionKind.WINDOW_CHANGE, pkg = SYSTEM_UI)
+        tickAt(now.plus(Duration.ofMinutes(5)))
+
+        event(InteractionKind.TAP)
+
+        assertEquals(1, tickAt(now.plus(config.passiveDwellAfter)).filterIsInstance<MonitorAction.CheckVision>().size)
         assertTrue(monitor.isDwellingIn(INSTAGRAM, now))
     }
 
