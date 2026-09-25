@@ -75,17 +75,42 @@ class DriftMonitorTest {
     }
 
     @Test
-    fun `the notification shade covers the app, so passive dwell under it asks for no screenshot`() {
+    fun `the notification shade restarts the dwell clock, so vision waits for a fresh stretch of quiet`() {
         monitor.setTransientPackages(setOf(KEYBOARD), overlays = setOf(SYSTEM_UI))
         event(InteractionKind.WINDOW_CHANGE)
+        tickAt(now.plus(config.passiveDwellAfter).minusSeconds(5))
+        event(InteractionKind.WINDOW_CHANGE, pkg = SYSTEM_UI)
+        val shadeAt = now
+
+        assertEquals(INSTAGRAM, monitor.foregroundPackage())
+        assertFalse(monitor.isDwellingIn(INSTAGRAM, shadeAt))
+        assertTrue(tickAt(shadeAt.plus(config.passiveDwellAfter).minusSeconds(1)).none { it is MonitorAction.CheckVision })
+
+        assertEquals(1, tickAt(shadeAt.plus(config.passiveDwellAfter)).filterIsInstance<MonitorAction.CheckVision>().size)
+        assertTrue(monitor.isDwellingIn(INSTAGRAM, now))
+    }
+
+    @Test
+    fun `a shade pulled down after a screenshot was asked for voids that frame`() {
+        monitor.setTransientPackages(emptySet(), overlays = setOf(SYSTEM_UI))
+        event(InteractionKind.WINDOW_CHANGE)
+        assertEquals(1, tickAt(now.plus(config.passiveDwellAfter)).filterIsInstance<MonitorAction.CheckVision>().size)
+
         event(InteractionKind.WINDOW_CHANGE, pkg = SYSTEM_UI)
 
-        assertNull(monitor.foregroundPackage())
-        assertTrue(tickAt(now.plus(config.passiveDwellAfter).plusSeconds(30)).none { it is MonitorAction.CheckVision })
+        assertFalse(monitor.isDwellingIn(INSTAGRAM, now))
+    }
 
-        event(InteractionKind.TAP)
-        assertEquals(INSTAGRAM, monitor.foregroundPackage())
-        assertEquals(1, tickAt(now.plus(config.passiveDwellAfter)).filterIsInstance<MonitorAction.CheckVision>().size)
+    @Test
+    fun `an appeal counts only while its drift is held`() {
+        val drift = nudgeByScrolling()
+        assertFalse(monitor.isHeldForAppeal(INSTAGRAM, now))
+
+        monitor.holdForAppeal(INSTAGRAM, drift.detectedAt)
+        assertTrue(monitor.isHeldForAppeal(INSTAGRAM, drift.detectedAt.plusSeconds(10)))
+
+        tickAt(drift.detectedAt.plus(config.appealHold))
+        assertFalse(monitor.isHeldForAppeal(INSTAGRAM, now))
     }
 
     @Test

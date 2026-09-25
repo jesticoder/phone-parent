@@ -68,7 +68,6 @@ class DriftMonitor(private val config: MonitorConfig = MonitorConfig.DEFAULT) {
     private var scope = MonitorScope.EMPTY
     private var transientPackages: Set<String> = emptySet()
     private var overlayPackages: Set<String> = emptySet()
-    private var obscured = false
     private var scrollingSince: Instant? = null
     private var visionInFlight: String? = null
     private val lastVisionAt = mutableMapOf<String, Instant>()
@@ -76,9 +75,9 @@ class DriftMonitor(private val config: MonitorConfig = MonitorConfig.DEFAULT) {
     private val exemptions = mutableMapOf<String, MutableSet<DriftCause>>()
 
     /**
-     * Packages whose events say nothing about the foreground app (system UI, keyboards). A window
-     * change from one of [overlays] (the notification shade) covers the app instead: until the app
-     * itself sends an event again there is no foreground to screenshot.
+     * Packages whose events say nothing about the foreground app (system UI, keyboards). An event
+     * from one of [overlays] (the notification shade, volume panel) means something may cover the
+     * app, so it restarts the passive-dwell clock: a screenshot needs a fresh stretch of quiet.
      */
     @Synchronized
     fun setTransientPackages(packages: Set<String>, overlays: Set<String> = emptySet()) {
@@ -86,9 +85,14 @@ class DriftMonitor(private val config: MonitorConfig = MonitorConfig.DEFAULT) {
         overlayPackages = overlays
     }
 
-    /** The app the user is in, as far as the event stream shows; null while something covers it. */
+    /** The app the user is in, as far as the event stream shows. */
     @Synchronized
-    fun foregroundPackage(): String? = if (obscured) null else classifier.packageName
+    fun foregroundPackage(): String? = classifier.packageName
+
+    /** Whether [packageName] is still the foreground app in passive dwell at [now], e.g. when its screenshot arrives. */
+    @Synchronized
+    fun isDwellingIn(packageName: String, now: Instant): Boolean =
+        classifier.packageName == packageName && classifier.classify(now) == InteractionState.PASSIVE_DWELL
 
     /** True while anything time-based can still happen: a monitored app exists or a drift is pending. */
     @Synchronized
@@ -116,10 +120,9 @@ class DriftMonitor(private val config: MonitorConfig = MonitorConfig.DEFAULT) {
     @Synchronized
     fun onEvent(event: InteractionEvent): List<MonitorAction> {
         if (event.packageName in transientPackages) {
-            if (event.kind == InteractionKind.WINDOW_CHANGE && event.packageName in overlayPackages) obscured = true
+            if (event.packageName in overlayPackages) classifier.touch(event.at)
             return emptyList()
         }
-        obscured = false
         if (event.packageName != classifier.packageName) scrollingSince = null
         classifier.record(event)
         return evaluate(event.at)
@@ -134,7 +137,6 @@ class DriftMonitor(private val config: MonitorConfig = MonitorConfig.DEFAULT) {
     fun leaveForeground() {
         classifier.reset()
         scrollingSince = null
-        obscured = false
     }
 
     @Synchronized
@@ -150,6 +152,11 @@ class DriftMonitor(private val config: MonitorConfig = MonitorConfig.DEFAULT) {
     fun onVisionFailed(packageName: String) {
         if (visionInFlight == packageName) visionInFlight = null
     }
+
+    /** Whether [packageName]'s drift is held for an appeal at [now]; only then does an appeal still count. */
+    @Synchronized
+    fun isHeldForAppeal(packageName: String, now: Instant): Boolean =
+        pending[packageName]?.heldUntil?.let { now.isBefore(it) } == true
 
     /** The user tapped Appeal on [packageName]'s nudge: hold its re-block while they ask the agent. */
     @Synchronized
@@ -197,7 +204,7 @@ class DriftMonitor(private val config: MonitorConfig = MonitorConfig.DEFAULT) {
             }
             InteractionState.PASSIVE_DWELL -> {
                 scrollingSince = null
-                if (!obscured && visionDue(app!!, now)) {
+                if (visionDue(app!!, now)) {
                     visionInFlight = app.packageName
                     lastVisionAt[app.packageName] = now
                     actions += MonitorAction.CheckVision(app, scope.goals)

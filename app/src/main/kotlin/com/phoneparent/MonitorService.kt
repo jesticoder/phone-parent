@@ -253,8 +253,8 @@ class MonitorService : AccessibilityService() {
         } finally {
             result.hardwareBuffer.close()
         }
-        // Only judge a frame of the app it was taken for.
-        if (jpeg == null || monitor.foregroundPackage() != packageName) {
+        // Only judge a frame of the app it was taken for, still undisturbed.
+        if (jpeg == null || !monitor.isDwellingIn(packageName, app.clock())) {
             monitor.onVisionFailed(packageName)
             return
         }

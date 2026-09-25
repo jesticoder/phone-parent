@@ -46,9 +46,10 @@ import com.phoneparent.policy.OperatingMode
  * on the next resume).
  *
  * Flexible mode's monitor adds two things. An appeal from [MonitorService]'s nudge arrives here
- * ([appealIntent]) with the drift context shown; the next message goes to the agent behind the
- * appeal header (added in code, never editable text), and the negotiation that follows settles it ([com.phoneparent.monitor.DriftMonitor.resolveAppeal]) and the agent
- * decides with its own tools. And in flexible mode with the accessibility service off, a small
+ * ([appealIntent]) with the drift context shown; while the drift is still held for it, the next
+ * message goes to the agent behind the appeal header (added in code, never editable text), and
+ * the negotiation that follows settles it ([com.phoneparent.monitor.DriftMonitor.resolveAppeal])
+ * and the agent decides with its own tools. And in flexible mode with the accessibility service off, a small
  * "monitoring off" control leads to [MonitoringOnboardingActivity] — never a block.
  */
 class LauncherActivity : AppCompatActivity() {
@@ -129,7 +130,7 @@ class LauncherActivity : AppCompatActivity() {
         if (text.isEmpty()) return
         btnAgentSend.isEnabled = false
         tvAgentReply.text = getString(R.string.agent_thinking)
-        val appealFor = appealPackage
+        val appealFor = appealPackage?.takeIf { app.driftMonitor.isHeldForAppeal(it, app.clock()) }
         val message = if (appealFor != null) appealPrompt.orEmpty() + text else text
         appealPackage = null
         appealPrompt = null
