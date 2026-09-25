@@ -109,6 +109,30 @@
             </intent-filter>
         </service>
 
+        <!-- Flexible mode's behavioural monitor. Device Owner can't enable an accessibility
+             service itself, so the system binds this only after the user switches it on in
+             Settings > Accessibility (MonitoringOnboardingActivity explains why); until then it never
+             runs and flexible mode works without monitoring. BIND_ACCESSIBILITY_SERVICE restricts
+             binding to the system. -->
+        <service
+            android:name=".MonitorService"
+            android:exported="false"
+            android:label="@string/monitor_service_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/monitor_accessibility" />
+        </service>
+
+        <!-- Explains the monitoring permission and links to Settings > Accessibility. Not exported:
+             opened only from LauncherActivity. -->
+        <activity
+            android:name=".MonitoringOnboardingActivity"
+            android:exported="false" />
+
         <!-- Phase 6 WebBlock: DNS-level domain blocking, first cut (see the class KDoc for why
              this is not yet wired with Device Owner's lockdown always-on VPN). BIND_VPN_SERVICE
              is a system-held permission, restricting binding to the platform's VPN framework. -->

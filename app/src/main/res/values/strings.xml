@@ -41,4 +41,30 @@
     <string name="emergency_code_confirm">I have written this code down</string>
     <string name="emergency_code_continue">Continue</string>
     <string name="emergency_code_replaced">That code was replaced and will NOT work — discard it. Write down this new code instead.</string>
+    <!-- Flexible mode's behavioural monitor (MonitorService). The onboarding copy must stay exactly
+         as true as the code: change one, change the other. -->
+    <string name="monitor_service_label">Phone Parent monitor</string>
+    <string name="monitor_service_summary">Notices drift in apps the agent granted you (flexible mode)</string>
+    <string name="monitor_service_description">Phone Parent\'s drift monitor, for flexible mode. It watches only apps the agent has granted you, only while the grant lasts, and notices whether you are scrolling, typing, or just watching by counting those events. It doesn\'t read the text on your screen or what you type. After a stretch with no scrolling, typing, or tapping, it may take an occasional screenshot (at most once every 2 minutes per app) and ask Claude whether it fits your goals; the screenshot is never saved. If a granted app drifts from what it was opened for, you get a nudge, a minute to wrap up or appeal, and then it is blocked again. It never taps or types for you.</string>
+    <string name="monitoring_off">monitoring off</string>
+    <string name="monitor_nudge_ok">OK</string>
+    <string name="monitor_nudge_appeal">Appeal</string>
+    <string name="monitor_reblocked">%1$s is blocked again. Ask Phone Parent if you need it for something else.</string>
+
+    <string name="monitoring_onboarding_title">Let Phone Parent notice drift</string>
+    <string name="monitoring_onboarding_why">In flexible mode the agent opens apps for a purpose you give it. With monitoring on, it can notice when a granted app turns into something else (endless scrolling when you opened it to answer a message, say) and nudge you before blocking it again. It takes one switch in Android\'s accessibility settings, and it\'s your choice.</string>
+    <string name="monitoring_onboarding_watches_heading">What it watches</string>
+    <string name="monitoring_onboarding_watches">Only apps the agent has granted you, only while the grant lasts, and only in flexible mode. Never your always-available apps like the phone and Settings, never Phone Parent itself, and nothing at all while no app is granted.</string>
+    <string name="monitoring_onboarding_captured_heading">What it notices</string>
+    <string name="monitoring_onboarding_captured">Which app is open, and whether you are scrolling, typing, tapping, or just watching one screen. It tells these apart by counting those events as they happen, not by reading them, and keeps no record of them.</string>
+    <string name="monitoring_onboarding_screenshots_heading">The occasional screenshot</string>
+    <string name="monitoring_onboarding_screenshots">Only when a granted app has shown no scrolling, typing, or tapping for a while, as when you are just watching, it may take a screenshot (at most once every 2 minutes per app), shrink it, and ask Claude, the same AI service the agent uses, whether it fits your goals and what the app was opened for. The screenshot goes only into that one encrypted request and is never saved on the phone. If Claude judges it off your goals, the agent\'s log records that verdict and a one-word label such as \"short video\"; otherwise nothing from it is kept.</string>
+    <string name="monitoring_onboarding_not_captured_heading">What it never does</string>
+    <string name="monitoring_onboarding_not_captured">It never reads the text on your screen or what you type. It never takes a screenshot while the screen is off or locked, and a frame that turns out to show another app is thrown away unsent. It never saves a screenshot, and it never taps or types for you.</string>
+    <string name="monitoring_onboarding_drift_heading">If it notices drift</string>
+    <string name="monitoring_onboarding_drift">You get a nudge at the top of the screen first, then a minute to wrap up, and then the app is blocked again the normal way. Tap Appeal on the nudge to tell the agent it got it wrong: it decides, and it can keep the app open. Switching monitoring off during that minute doesn\'t skip it; the app is blocked right away.</string>
+    <string name="monitoring_onboarding_enable_heading">Turning it on</string>
+    <string name="monitoring_onboarding_enable">In Settings, under Accessibility, open Phone Parent monitor and switch it on. Android will warn that it can read everything on the screen and control your device: that is its standard warning for any accessibility service. The monitor uses its access only as described here. You can switch it off there any time. While it is off everything works as it does now, just without drift checks, and the agent knows monitoring is off.</string>
+    <string name="monitoring_onboarding_open_settings">Open accessibility settings</string>
+    <string name="monitoring_onboarding_not_now">Not now</string>
 </resources>

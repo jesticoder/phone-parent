@@ -41,6 +41,12 @@ environment/setup facts that hold across all of them.
 - The `google_apis` x86_64 image has no `com.android.calculator2`; use a package that's
   actually present (verify with `adb shell pm list packages`) for any hard-coded debug
   target — phase 1's debug screen targets `com.google.android.deskclock` (Clock).
+- **Don't confirm the emergency code on an emulator you still need adb on**: confirming it applies
+  `DISALLOW_DEBUGGING_FEATURES`, which turns adb off for good (only a `-wipe-data` recovers it).
+  Leave it unconfirmed: the reveal then covers HOME on every resume, so drive apps with
+  `am start`/`monkey` and grant from `MainActivity`. `adb root` works on this image and lets
+  `am start` reach non-exported activities. `uiautomator dump` fails on `MainActivity` (its 1 s
+  ticker never idles), so tap by coordinates from a `screencap` there.
 
 ## Emulator graphics
 
@@ -102,7 +108,7 @@ Shut down with `adb emu kill` when done.
   fakes in `policy/Fakes.kt` for every Android-facing seam plus a `MutableClock`. Robolectric only
   where the behaviour is framework behaviour: `AndroidDefaultsDeriverTest` (`PackageManager`
   intent resolution) and `data/RoomPolicySetupStoreTest` (real Room schema, pinned-row deletes,
-  and the v1->v5 migration chain). Run with `./gradlew testDebugUnitTest`. CI
+  and the full v1->current migration chain). Run with `./gradlew testDebugUnitTest`. CI
   (`.github/workflows/ci.yml`) runs this and `assembleDebug` on every PR; it does not run the
   emulator.
 
@@ -153,7 +159,7 @@ Shut down with `adb emu kill` when done.
   silently stops. Only summaries leave the phone (PLAN.md privacy table).
 - Grant/claim log: Room `agent_log` (append-only, `data/RoomGrantLog`); `contact_allowances` is
   what the ContactGate reads (below); `PriorityDnd` also widens DND priority senders to contacts.
-  DB is v3 (`MIGRATION_2_3`). Both modes negotiate time-boxed grants; FLEXIBLE adds the goals.
+  Both modes negotiate time-boxed grants; FLEXIBLE adds the goals.
 - API key: `EncryptedApiKeyStore` (EncryptedSharedPreferences), entered on the adb-only
   `MainActivity`. Usage summary needs usage access and DND needs notification-policy access —
   both one-time Settings approvals; without them the agent is told "unknown"/gets a tool error.
@@ -249,6 +255,46 @@ Shut down with `adb emu kill` when done.
   hole (PLAN.md failure mode #2) for traffic that actually resolves through the configured
   upstream, not as an unblockable interception layer. Don't wire lockdown without that relay: it
   would break all non-DNS connectivity, not harden anything.
+
+## Monitoring (flexible mode: drift detection and re-block)
+
+- **Hybrid design** (PLAN.md "Chosen approach"): `MonitorService` (accessibility service) turns
+  scroll / text-change / tap / window events into `monitor/InteractionEvent`s; the pure
+  `monitor/InteractionClassifier` (scrolling / composing / interacting / passive dwell) and
+  `monitor/DriftMonitor` (the whole state machine, unit-tested) decide; the service only carries out
+  `MonitorAction`s. Every threshold and the **vision cadence knob** (`visionCadence`, default 2 min)
+  are in `monitor/MonitorConfig`. Don't move decisions into the service.
+- **Scope**: `MonitorScope.compute` — only packages under a live grant, only in FLEXIBLE mode,
+  never never-blocked packages or this app, nothing after an emergency unlock. With an empty scope
+  the service narrows its own subscription to window changes only.
+- **Drift**: an unbroken run of active scrolling (`scrollingDriftAfter`), always — there is no
+  per-grant opt-out, a false positive is what the appeal is for; or passive dwell -> screenshot ->
+  `monitor/VisionJudge` (Claude Haiku 4.5, structured output, the agent's `MessagesClientFactory` +
+  `ApiKeyStore`; every failure is "unsure", which never re-blocks) says off goal. Drift -> overlay
+  nudge -> `nudgeGrace` -> re-block via `monitor/MonitorPolicy.reblock` = `PolicyEngine.revoke` of
+  every live batch covering the app (so a multi-app batch ends whole). DRIFT/REBLOCKED rows go to
+  the agent log. Appeal (nudge button) holds the re-block `appealHold` and opens `LauncherActivity`,
+  which prefixes the appeal header to whatever the user sends (never editable text); an answered
+  appeal settles only a drift still held for it (the agent revokes or leaves the grant), a failed
+  one lets the re-block proceed. Switching the service off during grace re-blocks at once
+  (`onDestroy`).
+- **Privacy boundary**: `canRetrieveWindowContent="false"`; event text is never read; screenshots
+  are downscaled JPEG in memory, sent only in that one vision request, never written; only an
+  off-goal verdict plus a coarse `ACTIVITIES` label is logged. Any systemui event marks the app
+  covered (the shade may show others' notifications): no screenshot until the next app event or
+  screen-off. Privacy over detection, deliberately — don't time-bound it. Onboarding copy
+  (`MonitoringOnboardingActivity`, strings.xml) must stay exactly as true as the code.
+- **Enabling**: Device Owner can't enable an accessibility service; the user switches it on in
+  Settings > Accessibility (onboarding explains why). Over adb for testing:
+  `adb shell settings put secure enabled_accessibility_services com.phoneparent/com.phoneparent.MonitorService`.
+  Off = flexible mode as before, launcher shows "monitoring off", agent told via `MonitoringStatus`.
+- **Measured on the emulator**: `notificationTimeout` must stay `0` — the platform *debounces* each
+  event type by it, so any non-zero value turns a continuous scroll into one event. Chrome web
+  content does send scroll events without window-content access, but Chrome's URL bar sends no
+  text-change events, so typing there reads as passive dwell (vision's job).
+- **Known gaps (not built)**: battery drain unmeasured (needs a real device); a pending re-block
+  lives in memory, so process death during grace drops it (the DRIFT row stays); a "lite"
+  accessibility-only mode and continuous vision polling are deliberately out.
 
 ## Maintaining this file
 

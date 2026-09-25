@@ -1,5 +1,6 @@
 package com.phoneparent.agent
 
+import com.phoneparent.monitor.MonitoringStatus
 import com.phoneparent.policy.FakeExpiryScheduler
 import com.phoneparent.policy.FakeGrantStore
 import com.phoneparent.policy.FakePackageEnumerator
@@ -68,6 +69,10 @@ class FakeNotificationGateStatus(var available: Boolean = true) : NotificationGa
     override fun available(): Boolean = available
 }
 
+class FakeMonitoringStatus(var enabled: Boolean = false) : MonitoringStatus {
+    override fun enabled(): Boolean = enabled
+}
+
 class FakeApiKeyStore(private var key: String? = "test-key") : ApiKeyStore {
     override fun get(): String? = key
     override fun set(apiKey: String) {
@@ -131,6 +136,7 @@ class AgentHarness(
     val dnd = FakeDnd()
     val usage = FakeUsageSource()
     val gateStatus = FakeNotificationGateStatus()
+    val monitoringStatus = FakeMonitoringStatus()
     val errors = mutableListOf<String>()
 
     val contextBuilder = ContextBuilder(
@@ -143,6 +149,7 @@ class AgentHarness(
         log = log,
         policy = DirectPolicyRunner,
         gateStatus = gateStatus,
+        monitoringStatus = monitoringStatus,
         clock = clock::get,
         zone = { zone }
     )

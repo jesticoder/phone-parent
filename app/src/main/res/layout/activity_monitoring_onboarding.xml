@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#1C1C1C"
+    android:fitsSystemWindows="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="24dp">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/monitoring_onboarding_title"
+            android:textColor="#EEEEEE"
+            android:textSize="22sp"
+            android:textStyle="bold"
+            android:layout_marginBottom="16dp" />
+
+        <TextView
+            style="@style/OnboardingBody"
+            android:text="@string/monitoring_onboarding_why" />
+
+        <TextView
+            style="@style/OnboardingHeading"
+            android:text="@string/monitoring_onboarding_watches_heading" />
+
+        <TextView
+            style="@style/OnboardingBody"
+            android:text="@string/monitoring_onboarding_watches" />
+
+        <TextView
+            style="@style/OnboardingHeading"
+            android:text="@string/monitoring_onboarding_captured_heading" />
+
+        <TextView
+            style="@style/OnboardingBody"
+            android:text="@string/monitoring_onboarding_captured" />
+
+        <TextView
+            style="@style/OnboardingHeading"
+            android:text="@string/monitoring_onboarding_screenshots_heading" />
+
+        <TextView
+            style="@style/OnboardingBody"
+            android:text="@string/monitoring_onboarding_screenshots" />
+
+        <TextView
+            style="@style/OnboardingHeading"
+            android:text="@string/monitoring_onboarding_not_captured_heading" />
+
+        <TextView
+            style="@style/OnboardingBody"
+            android:text="@string/monitoring_onboarding_not_captured" />
+
+        <TextView
+            style="@style/OnboardingHeading"
+            android:text="@string/monitoring_onboarding_drift_heading" />
+
+        <TextView
+            style="@style/OnboardingBody"
+            android:text="@string/monitoring_onboarding_drift" />
+
+        <TextView
+            style="@style/OnboardingHeading"
+            android:text="@string/monitoring_onboarding_enable_heading" />
+
+        <TextView
+            style="@style/OnboardingBody"
+            android:text="@string/monitoring_onboarding_enable" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="end"
+            android:layout_marginTop="8dp">
+
+            <Button
+                android:id="@+id/btnMonitoringNotNow"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/monitoring_onboarding_not_now" />
+
+            <Button
+                android:id="@+id/btnMonitoringOpenSettings"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/monitoring_onboarding_open_settings" />
+        </LinearLayout>
+    </LinearLayout>
+</ScrollView>

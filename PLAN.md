@@ -61,7 +61,7 @@ Jailbreaking is not realistic on current iPhones. The legitimate route is **Supe
 └──────────────────────────────────────────────────────────────┘
 ```
 - **Never-blocked list**: an explicit list the user confirms at first-run setup and that is then stored — the single source of truth, never re-derived from device defaults (so changing a default app can't whitelist it). Setup prefills it once from the device (dialer, SMS, camera, maps, Settings, the app itself; banking/2FA added by hand). The dialer, Settings, and the app itself are pinned: setup refuses to finish without them and they can never be removed.
-- **Mode, chosen at setup**: *commitment* — the list is fixed after setup (nothing can be added mid-session; the anti-temptation device); or *AI-steered flexible* — the agent manages the same list dynamically from the user's stated goals/mindset (negotiated additions, re-blocks on behavioural drift). Today flexible only stores the mode and goals and behaves like commitment; its dynamic behaviour lands with the agent (phase 4) and monitoring below.
+- **Mode, chosen at setup**: *commitment* — the list is fixed after setup (nothing can be added mid-session; the anti-temptation device); or *AI-steered flexible* — the agent manages the same list dynamically from the user's stated goals/mindset (negotiated additions, re-blocks on behavioural drift). Flexible's dynamic behaviour is the agent (phase 4) negotiating against the goals, plus the behavioural monitoring below, which re-blocks grants that drift from their purpose.
 - **Everything else** is suspended until the agent grants it. Grants are always time-boxed and logged.
 - **Agent persona and memory**: a system prompt with your goals, plus a local log of grants and claims, sent as context on every request.
 - **API key**: stored in EncryptedSharedPreferences; later behind a small proxy if shared with others.
@@ -70,7 +70,9 @@ Jailbreaking is not realistic on current iPhones. The legitimate route is **Supe
 ### Future idea (deferred past MVP): real-time behavioral interrupt
 Beyond the "sparing, on-demand" screen watching described in the appendix, the agent could run continuous local screen-state monitoring and **interrupt on a rule trigger** — e.g. detect sustained scrolling and cut it off — independent of anything argued in chat. This is a stronger defense against failure mode #3 (talking myself into it) than conversational memory alone, because it doesn't require winning an argument with yourself. Deliberately **not** in the MVP: continuous local inference has real battery/perf cost, and rule-triggered kills risk false positives on legitimate scrolling. Revisit after phases 1-4 prove out the foundation.
 
-**Chosen approach (for flexible mode's re-block, not yet built): hybrid.** An always-on, on-device accessibility interaction signal (scrolling vs. composing) is the primary check; only ambiguous passive dwell escalates to an occasional screenshot + vision check, at roughly a 2-minute cadence.
+**Chosen approach (for flexible mode's re-block): hybrid.** An always-on, on-device accessibility interaction signal (scrolling vs. composing) is the primary check; only ambiguous passive dwell escalates to an occasional screenshot + vision check, at roughly a 2-minute cadence.
+
+**Built (2026-09-25)** — see the Monitoring section of `AGENTS.md`. `MonitorService` (an accessibility service the user switches on once in Settings; Device Owner can't) watches only apps under a live grant, only in flexible mode. A sustained run of scrolling is drift at once; passive dwell escalates to a downscaled screenshot judged by Claude Haiku 4.5 against the goals and the grant's purpose (2-minute default cadence, one constant). Drift gets a nudge overlay, a one-minute grace, then a re-block through the policy engine's revoke; the nudge's Appeal opens the agent chat for the user's side, and the agent decides with its own tools. Drift and re-blocks go into the grant log. Without the service, flexible mode works as before and the launcher shows "monitoring off". Still open: measuring battery drain on a real device (phase 7); a "lite" accessibility-only mode toggle; continuous vision polling (deliberately not built); and the smaller gaps listed in `AGENTS.md`.
 
 ## Build phases (project at `~/Documents/ai/phone-parent/`)
 You can start **now without a phone**: the Android Emulator supports `dpm set-device-owner`.
@@ -78,7 +80,7 @@ You can start **now without a phone**: the Android Emulator supports `dpm set-de
 2. **PolicyEngine + grants**: default-deny over all launchable apps, time-boxed grants, and expiry that re-suspends. Persist in Room/DataStore.
 3. **Launcher UI**: become HOME, with a minimal, deliberately boring look (no badges; grayscale icons are an opt-in Settings toggle, default off — full colour).
 4. **Agent**: Claude API tool-use loop (check the `claude-api` skill for the current model/SDK at build time), context builder, grant log.
-5. **ContactGate**: NotificationListenerService plus DND priority senders for "wait for a text/call from X". **Built** — `ContactGateService` holds and batches everything but allowed contacts while a contact allowance is live; see the ContactGate section of `AGENTS.md`. This is distinct from flexible mode's behavioural monitoring + re-block (above), which is still not built.
+5. **ContactGate**: NotificationListenerService plus DND priority senders for "wait for a text/call from X". **Built** — `ContactGateService` holds and batches everything but allowed contacts while a contact allowance is live; see the ContactGate section of `AGENTS.md`. This is distinct from flexible mode's behavioural monitoring + re-block (above), built separately.
 6. **Hardening**: user restrictions (factory reset / safe boot / debugging / install apps), with a separate emergency "unlock code" you write down and keep somewhere else. **Mostly built** — `DISALLOW_*` user restrictions (including `DISALLOW_CONFIG_DATE_TIME`), the salted-hash emergency unlock code with rate limiting, and the clock-rollback cross-check are all in; see the Hardening section of `AGENTS.md`. WebBlock (the DNS-blocking local VPN) ships its filtering engine and service but not yet the undefeatable always-on lockdown — same section for what's left.
 7. **Real device**: buy a Pixel (clean Android, long updates, easy ADB), factory reset, provision, and live with it for 2 weeks.
 
@@ -88,6 +90,7 @@ You can start **now without a phone**: the Android Emulator supports `dpm set-de
 - Say "waiting for a text from Anna": send an SMS to the emulator via `adb emu sms send` and check that it comes through while other notifications are silenced.
 - Airplane mode: check that the offline fallback whitelist still works and nothing is bricked.
 - The emergency unlock code removes all restrictions.
+- Flexible mode, monitoring enabled: scrolling a granted app gets a nudge, then a re-block about a minute later; typing in it never does.
 
 ## Decision for you after reading
 The plan is for me to scaffold phases 1–2 on the emulator first, so you can see the "can't turn it off" part working before buying a phone.
@@ -113,7 +116,7 @@ On-device models are good enough for the routine work and not for the hard part.
 | Raw GPS | "at home" / "not at home" / "moving" |
 | Which videos, chats, pages you saw | "3 unlock requests in the last hour, 2 granted" |
 | Your contacts | "waiting for a message from contact #4" |
-The model sees a short summary plus what you type. Screenshots are handled by the local model, which returns a label; the image is deleted immediately. Anthropic API inputs aren't used for training, retention is limited, and zero-retention exists for business accounts. Stricter option for later: self-host an open model at home, reachable over Tailscale.
+The model sees a short summary plus what you type. Screenshots are handled by the local model, which returns a label; the image is deleted immediately. (Exception chosen 2026-09-21 for flexible mode's monitoring: an occasional downscaled screenshot of a granted app in passive dwell goes to Claude Haiku 4.5 in that one request, never stored; only an off-goal verdict and a coarse label are kept.) Anthropic API inputs aren't used for training, retention is limited, and zero-retention exists for business accounts. Stricter option for later: self-host an open model at home, reachable over Tailscale.
 
 ### Cost (per million tokens, checked 2026-09-20)
 | Model | Input | Output | Cached input |

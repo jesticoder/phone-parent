@@ -1,5 +1,6 @@
 package com.phoneparent.agent
 
+import com.phoneparent.monitor.MonitoringStatus
 import com.phoneparent.policy.Grant
 import com.phoneparent.policy.OperatingMode
 import com.phoneparent.policy.PackageEnumerator
@@ -39,6 +40,7 @@ class ContextBuilder(
     private val log: GrantLog,
     private val policy: PolicyRunner,
     private val gateStatus: NotificationGateStatus = NotificationGateStatus.UNAVAILABLE,
+    private val monitoringStatus: MonitoringStatus = MonitoringStatus.OFF,
     private val clock: () -> Instant = { Instant.now() },
     private val zone: () -> ZoneId = { ZoneId.systemDefault() }
 ) {
@@ -106,6 +108,7 @@ class ContextBuilder(
             append('\n')
 
             append("Notification gate: ${describeGate(allowances.isNotEmpty())}\n")
+            if (snapshot.setup.mode == OperatingMode.FLEXIBLE) append("Behaviour monitoring: ${describeMonitoring()}\n")
 
             val grantable = (snapshot.launchable - snapshot.setup.neverBlocked).map(::describeApp).sorted()
             append("\nBlocked apps you can grant (label = package):\n")
@@ -158,6 +161,13 @@ class ContextBuilder(
         else -> "idle (no contacts currently allowed through)"
     }
 
+    /** Flexible mode only: whether drift in granted apps can be noticed at all. */
+    private fun describeMonitoring(): String = if (monitoringStatus.enabled()) {
+        "on (granted apps are watched for drift; drift is nudged, then re-blocked after a grace minute unless appealed)"
+    } else {
+        "off (the accessibility service isn't enabled in Settings), so drift in granted apps goes unnoticed"
+    }
+
     companion object {
         private const val TOP_APPS = 5
         private val DATE_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm", Locale.ENGLISH)
@@ -183,6 +193,8 @@ class ContextBuilder(
             LogKind.DND_SET -> "you set Do Not Disturb"
             LogKind.REPLY -> "you replied"
             LogKind.FAILED -> "request failed"
+            LogKind.DRIFT -> "monitor flagged drift"
+            LogKind.REBLOCKED -> "monitor re-blocked"
         }
 
         /**
@@ -220,6 +232,19 @@ class ContextBuilder(
                         "Mode: AI-steered flexible. The user asked you to steer their access by the goals and mindset " +
                             "they wrote at setup, quoted below. Weigh every request against them: grant what serves them, " +
                             "refuse or shorten what works against them.\n"
+                    )
+                    append(
+                        "Behaviour monitoring (when the situation says it is on): granted apps are watched for drift " +
+                            "from the purpose you granted them for. A long run of scrolling always counts as drift; if the " +
+                            "purpose itself means scrolling, the user can appeal the nudge and you decide. Drift is nudged, then the grant is revoked after a short grace " +
+                            "period; it shows in the log as \"monitor flagged drift\" and \"monitor re-blocked\". Weigh recent " +
+                            "drift when the same app is asked for again.\n"
+                    )
+                    append(
+                        "When the user appeals a drift flag (their message starts with \"Appeal:\"), decide: if their " +
+                            "explanation fits the grant's purpose, leave the grant and tell them it stays, and the monitor " +
+                            "won't flag that again for this grant; if it doesn't, call revoke with that grant_id. If you " +
+                            "don't revoke, the grant stays.\n"
                     )
                     append("<user_goals>\n${goals.orEmpty().trim()}\n</user_goals>")
                 }

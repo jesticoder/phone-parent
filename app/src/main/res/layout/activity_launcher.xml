@@ -19,6 +19,23 @@
         android:paddingEnd="24dp"
         android:paddingTop="8dp">
 
+        <!-- Flexible mode only, and only while the monitoring accessibility service is off: a quiet
+             pointer to MonitoringOnboardingActivity. Never a block; hidden otherwise. -->
+        <TextView
+            android:id="@+id/tvMonitoringOff"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:layout_gravity="center_vertical"
+            android:text="@string/monitoring_off"
+            android:textColor="#666666"
+            android:textSize="13sp"
+            android:padding="8dp"
+            android:visibility="gone"
+            android:clickable="true"
+            android:focusable="true"
+            android:background="?attr/selectableItemBackground" />
+
         <TextView
             android:id="@+id/tvEmergencyUnlockGear"
             android:layout_width="wrap_content"
