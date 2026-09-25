@@ -46,8 +46,8 @@ import com.phoneparent.policy.OperatingMode
  * on the next resume).
  *
  * Flexible mode's monitor adds two things. An appeal from [MonitorService]'s nudge arrives here
- * ([appealIntent]) with the drift context shown and pre-filled into the chat box; the negotiation
- * that follows settles it ([com.phoneparent.monitor.DriftMonitor.resolveAppeal]) and the agent
+ * ([appealIntent]) with the drift context shown; the next message goes to the agent behind the
+ * appeal header (added in code, never editable text), and the negotiation that follows settles it ([com.phoneparent.monitor.DriftMonitor.resolveAppeal]) and the agent
  * decides with its own tools. And in flexible mode with the accessibility service off, a small
  * "monitoring off" control leads to [MonitoringOnboardingActivity] — never a block.
  */
@@ -60,7 +60,7 @@ class LauncherActivity : AppCompatActivity() {
         private const val EXTRA_APPEAL_CONTEXT = "com.phoneparent.extra.APPEAL_CONTEXT"
         private const val EXTRA_APPEAL_PROMPT = "com.phoneparent.extra.APPEAL_PROMPT"
 
-        /** Opens HOME with an appeal against [packageName]'s drift nudge pre-filled into the chat. */
+        /** Opens HOME with an appeal against [packageName]'s drift nudge; [prompt] heads the user's next message. */
         fun appealIntent(context: Context, packageName: String, driftContext: String, prompt: String): Intent =
             Intent(context, LauncherActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
@@ -77,8 +77,9 @@ class LauncherActivity : AppCompatActivity() {
     private lateinit var tvEmergencyUnlockGear: TextView
     private lateinit var tvMonitoringOff: TextView
 
-    /** The app whose drift the next message appeals, while an appeal is being written. */
+    /** The app whose drift the next message appeals, and the header that message is sent behind. */
     private var appealPackage: String? = null
+    private var appealPrompt: String? = null
     private val app: PhoneParentApplication by lazy { application as PhoneParentApplication }
     private val launcherPrefs: LauncherPrefs by lazy { SharedPreferencesLauncherPrefs(applicationContext) }
 
@@ -96,7 +97,15 @@ class LauncherActivity : AppCompatActivity() {
         tvEmergencyUnlockGear.setOnClickListener { startActivity(Intent(this, EmergencyUnlockActivity::class.java)) }
         tvMonitoringOff = findViewById(R.id.tvMonitoringOff)
         tvMonitoringOff.setOnClickListener { startActivity(Intent(this, MonitoringOnboardingActivity::class.java)) }
+        appealPackage = savedInstanceState?.getString(EXTRA_APPEAL_PACKAGE)
+        appealPrompt = savedInstanceState?.getString(EXTRA_APPEAL_PROMPT)
         handleAppeal(intent)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(EXTRA_APPEAL_PACKAGE, appealPackage)
+        outState.putString(EXTRA_APPEAL_PROMPT, appealPrompt)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -109,19 +118,21 @@ class LauncherActivity : AppCompatActivity() {
         val packageName = intent.getStringExtra(EXTRA_APPEAL_PACKAGE) ?: return
         intent.removeExtra(EXTRA_APPEAL_PACKAGE)
         appealPackage = packageName
+        appealPrompt = intent.getStringExtra(EXTRA_APPEAL_PROMPT).orEmpty()
         tvAgentReply.text = intent.getStringExtra(EXTRA_APPEAL_CONTEXT).orEmpty()
-        etAgentMessage.setText(intent.getStringExtra(EXTRA_APPEAL_PROMPT).orEmpty())
-        etAgentMessage.setSelection(etAgentMessage.text.length)
+        etAgentMessage.text.clear()
         etAgentMessage.requestFocus()
     }
 
     private fun onAskClicked() {
-        val message = etAgentMessage.text.toString().trim()
-        if (message.isEmpty()) return
+        val text = etAgentMessage.text.toString().trim()
+        if (text.isEmpty()) return
         btnAgentSend.isEnabled = false
         tvAgentReply.text = getString(R.string.agent_thinking)
         val appealFor = appealPackage
+        val message = if (appealFor != null) appealPrompt.orEmpty() + text else text
         appealPackage = null
+        appealPrompt = null
         app.agentExecutor.execute {
             val result = try {
                 app.negotiator.negotiate(message)

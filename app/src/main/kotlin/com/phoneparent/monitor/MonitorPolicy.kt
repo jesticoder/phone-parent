@@ -20,7 +20,6 @@ import java.util.UUID
  */
 class MonitorPolicy(
     private val policyEngine: PolicyEngine,
-    private val purposes: GrantPurposeStore,
     private val policy: PolicyRunner,
     private val log: GrantLog,
     private val labeler: AppLabeler,
@@ -35,11 +34,9 @@ class MonitorPolicy(
     /** The monitored set right now; [MonitorScope.EMPTY] if the stores can't be read (monitoring off, never a block). */
     fun readScope(): MonitorScope = try {
         policy.run {
-            val grants = policyEngine.activeGrantsSnapshot()
             MonitorScope.compute(
                 setup = policyEngine.setupSnapshot(),
-                activeGrants = grants,
-                scrollingExpectedBatches = purposes.scrollingExpected(grants.map { it.batchId }.distinct()),
+                activeGrants = policyEngine.activeGrantsSnapshot(),
                 selfPackage = selfPackage,
                 emergencyUnlocked = isEmergencyUnlocked(),
                 now = clock()
@@ -56,7 +53,7 @@ class MonitorPolicy(
     fun recordNudge(drift: Drift) {
         val app = drift.app
         val why = when (drift.cause) {
-            DriftCause.SCROLLING -> "sustained scrolling, which its grant for \"${app.reason}\" didn't expect"
+            DriftCause.SCROLLING -> "sustained scrolling in its grant for \"${app.reason}\""
             DriftCause.OFF_GOAL -> "screen judged off the user's goals and the grant's purpose \"${app.reason}\"" +
                 (drift.activity?.let { " (looked like: $it)" } ?: "")
         }
@@ -101,7 +98,7 @@ class MonitorPolicy(
             "It will be blocked again at ${formatTime(drift.reblockAt)}. Wrap up, or appeal if I've got it wrong."
     }
 
-    /** The chat text an appeal starts from: the drift context, ready for the user's side of it. */
+    /** The header the user's appeal message is sent behind: the drift context, ending where their side begins. */
     fun appealPrompt(drift: Drift): String {
         val app = label(drift.app.packageName)
         val what = when (drift.cause) {

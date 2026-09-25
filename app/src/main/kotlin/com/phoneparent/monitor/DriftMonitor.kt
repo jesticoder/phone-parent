@@ -5,7 +5,7 @@ import java.time.Instant
 
 /** Why the monitor thinks a granted app has drifted from its purpose. */
 enum class DriftCause {
-    /** A sustained run of active scrolling in an app whose grant didn't expect scrolling. */
+    /** A sustained run of active scrolling in a granted app. */
     SCROLLING,
 
     /** Passive dwell, and the vision check judged the screen off the user's goals and the grant's purpose. */
@@ -48,8 +48,8 @@ sealed interface MonitorAction {
  *
  * - Only apps in the current [MonitorScope] are watched; everything else is only used to notice
  *   the user has left a monitored app.
- * - A run of [InteractionState.ACTIVE_SCROLLING] lasting [MonitorConfig.scrollingDriftAfter] in an
- *   app whose grant didn't expect scrolling is drift, caught on-device with no vision call.
+ * - A run of [InteractionState.ACTIVE_SCROLLING] lasting [MonitorConfig.scrollingDriftAfter] is
+ *   drift, caught on-device with no vision call.
  * - [InteractionState.PASSIVE_DWELL] is the ambiguous case: it asks for a vision check, at most one
  *   in flight and at most one per app per [MonitorConfig.visionCadence]. An off-goal verdict is drift.
  * - Drift is never a hard yank: [MonitorAction.Nudge] first, then [MonitorAction.Reblock] once
@@ -67,21 +67,28 @@ class DriftMonitor(private val config: MonitorConfig = MonitorConfig.DEFAULT) {
     private val classifier = InteractionClassifier(config)
     private var scope = MonitorScope.EMPTY
     private var transientPackages: Set<String> = emptySet()
+    private var overlayPackages: Set<String> = emptySet()
+    private var obscured = false
     private var scrollingSince: Instant? = null
     private var visionInFlight: String? = null
     private val lastVisionAt = mutableMapOf<String, Instant>()
     private val pending = mutableMapOf<String, Pending>()
     private val exemptions = mutableMapOf<String, MutableSet<DriftCause>>()
 
-    /** Packages whose events say nothing about the foreground app (system UI, keyboards). */
+    /**
+     * Packages whose events say nothing about the foreground app (system UI, keyboards). A window
+     * change from one of [overlays] (the notification shade) covers the app instead: until the app
+     * itself sends an event again there is no foreground to screenshot.
+     */
     @Synchronized
-    fun setTransientPackages(packages: Set<String>) {
-        transientPackages = packages
+    fun setTransientPackages(packages: Set<String>, overlays: Set<String> = emptySet()) {
+        transientPackages = packages + overlays
+        overlayPackages = overlays
     }
 
-    /** The app the user is in, as far as the event stream shows. */
+    /** The app the user is in, as far as the event stream shows; null while something covers it. */
     @Synchronized
-    fun foregroundPackage(): String? = classifier.packageName
+    fun foregroundPackage(): String? = if (obscured) null else classifier.packageName
 
     /** True while anything time-based can still happen: a monitored app exists or a drift is pending. */
     @Synchronized
@@ -97,6 +104,7 @@ class DriftMonitor(private val config: MonitorConfig = MonitorConfig.DEFAULT) {
         val liveBatches = newScope.apps.values.flatMapTo(mutableSetOf()) { it.batchIds }
         exemptions.keys.retainAll(liveBatches)
         lastVisionAt.keys.retainAll(newScope.apps.keys)
+        if (visionInFlight !in newScope.apps) visionInFlight = null
         val ended = pending.filter { (pkg, p) ->
             val app = newScope.apps[pkg]
             app == null || app.batchIds.none { it in p.drift.app.batchIds }
@@ -107,7 +115,11 @@ class DriftMonitor(private val config: MonitorConfig = MonitorConfig.DEFAULT) {
 
     @Synchronized
     fun onEvent(event: InteractionEvent): List<MonitorAction> {
-        if (event.packageName in transientPackages) return emptyList()
+        if (event.packageName in transientPackages) {
+            if (event.kind == InteractionKind.WINDOW_CHANGE && event.packageName in overlayPackages) obscured = true
+            return emptyList()
+        }
+        obscured = false
         if (event.packageName != classifier.packageName) scrollingSince = null
         classifier.record(event)
         return evaluate(event.at)
@@ -122,6 +134,7 @@ class DriftMonitor(private val config: MonitorConfig = MonitorConfig.DEFAULT) {
     fun leaveForeground() {
         classifier.reset()
         scrollingSince = null
+        obscured = false
     }
 
     @Synchronized
@@ -147,14 +160,15 @@ class DriftMonitor(private val config: MonitorConfig = MonitorConfig.DEFAULT) {
     }
 
     /**
-     * The appeal for [packageName] ended. If [agentAnswered], the agent has decided with its own
-     * tools (revoked, or left the grant standing), so the pending re-block is dropped and the same
-     * cause isn't flagged again for that grant. Otherwise (offline, API error) the hold is released
+     * The appeal for [packageName] ended; only a drift still held by [holdForAppeal] is settled. If
+     * [agentAnswered], the agent has decided with its own tools (revoked, or left the grant
+     * standing), so the pending re-block is dropped and the same cause isn't flagged again for that
+     * grant. Otherwise (offline, API error) the hold is released
      * and the re-block goes ahead on schedule: an appeal that couldn't be heard fails shut.
      */
     @Synchronized
     fun resolveAppeal(packageName: String, agentAnswered: Boolean) {
-        val p = pending[packageName] ?: return
+        val p = pending[packageName]?.takeIf { it.heldUntil != null } ?: return
         if (!agentAnswered) {
             p.heldUntil = null
             return
@@ -177,13 +191,13 @@ class DriftMonitor(private val config: MonitorConfig = MonitorConfig.DEFAULT) {
         when (if (app == null) null else classifier.classify(now)) {
             InteractionState.ACTIVE_SCROLLING -> {
                 val since = scrollingSince ?: now.also { scrollingSince = it }
-                if (!app!!.scrollingExpected && Duration.between(since, now) >= config.scrollingDriftAfter) {
-                    flag(app, DriftCause.SCROLLING, now, null)?.let(actions::add)
+                if (Duration.between(since, now) >= config.scrollingDriftAfter) {
+                    flag(app!!, DriftCause.SCROLLING, now, null)?.let(actions::add)
                 }
             }
             InteractionState.PASSIVE_DWELL -> {
                 scrollingSince = null
-                if (visionDue(app!!, now)) {
+                if (!obscured && visionDue(app!!, now)) {
                     visionInFlight = app.packageName
                     lastVisionAt[app.packageName] = now
                     actions += MonitorAction.CheckVision(app, scope.goals)

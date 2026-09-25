@@ -22,11 +22,9 @@ import com.phoneparent.data.PolicyDatabase
 import com.phoneparent.data.RoomContactAllowanceStore
 import com.phoneparent.data.RoomEmergencyUnlockStore
 import com.phoneparent.data.RoomGrantLog
-import com.phoneparent.data.RoomGrantPurposeStore
 import com.phoneparent.data.RoomGrantStore
 import com.phoneparent.data.RoomPolicySetupStore
 import com.phoneparent.monitor.DriftMonitor
-import com.phoneparent.monitor.GrantPurposeStore
 import com.phoneparent.monitor.MonitorPolicy
 import com.phoneparent.monitor.VisionJudge
 import com.phoneparent.policy.AlarmManagerExpiryScheduler
@@ -138,9 +136,8 @@ class PhoneParentApplication : Application() {
             isEmergencyUnlocked = { emergencyUnlockStore.load()?.unlockedAt != null },
             onError = { message, throwable -> Log.e(TAG, message, throwable) }
         )
-        val purposes = RoomGrantPurposeStore(db.grantPurposeDao())
-        negotiator = buildNegotiator(db, packageEnumerator, purposes)
-        buildMonitor(db, purposes)
+        negotiator = buildNegotiator(db, packageEnumerator)
+        buildMonitor(db)
 
         // Whatever the store says must be made true of actual suspend state before anything
         // else runs, in case the process died mid-transition or a grant expired while it was
@@ -250,10 +247,9 @@ class PhoneParentApplication : Application() {
         policyEngine.reconcile()
     }
 
-    private fun buildMonitor(db: PolicyDatabase, purposes: GrantPurposeStore) {
+    private fun buildMonitor(db: PolicyDatabase) {
         monitorPolicy = MonitorPolicy(
             policyEngine = policyEngine,
-            purposes = purposes,
             policy = ExecutorPolicyRunner(policyExecutor),
             log = RoomGrantLog(db.agentLogDao()),
             labeler = PackageManagerLabeler(packageManager),
@@ -269,11 +265,7 @@ class PhoneParentApplication : Application() {
         )
     }
 
-    private fun buildNegotiator(
-        db: PolicyDatabase,
-        packageEnumerator: AndroidPackageEnumerator,
-        purposes: GrantPurposeStore
-    ): Negotiator {
+    private fun buildNegotiator(db: PolicyDatabase, packageEnumerator: AndroidPackageEnumerator): Negotiator {
         val labeler = PackageManagerLabeler(packageManager)
         val dnd = NotificationManagerDnd(getSystemService(NotificationManager::class.java))
         val contacts = RoomContactAllowanceStore(db.contactAllowanceDao())
@@ -307,7 +299,6 @@ class PhoneParentApplication : Application() {
                 contextBuilder = contextBuilder,
                 policy = policyRunner,
                 gateStatus = gateStatus,
-                purposes = purposes,
                 onError = logError
             ),
             log = grantLog,

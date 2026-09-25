@@ -19,7 +19,6 @@ class DriftMonitorTest {
         packageName = INSTAGRAM,
         batchIds = setOf("b1"),
         reason = "reply to Sam's DMs",
-        scrollingExpected = false,
         expiresAt = now.plus(Duration.ofMinutes(30))
     )
 
@@ -59,13 +58,6 @@ class DriftMonitorTest {
     }
 
     @Test
-    fun `scrolling is not drift when the grant expected it`() {
-        monitor.updateScope(MonitorScope(mapOf(INSTAGRAM to instagram.copy(scrollingExpected = true)), null))
-
-        assertTrue(scroll(Duration.ofMinutes(2)).none { it is MonitorAction.Nudge })
-    }
-
-    @Test
     fun `apps outside the monitored set are never watched`() {
         val actions = scroll(Duration.ofMinutes(1), pkg = "com.android.chrome") +
             tickAt(now.plus(Duration.ofMinutes(5)))
@@ -75,11 +67,47 @@ class DriftMonitorTest {
 
     @Test
     fun `events from transient packages don't move the foreground`() {
-        monitor.setTransientPackages(setOf("com.android.systemui"))
+        monitor.setTransientPackages(setOf(KEYBOARD))
         event(InteractionKind.WINDOW_CHANGE)
-        event(InteractionKind.WINDOW_CHANGE, pkg = "com.android.systemui")
+        event(InteractionKind.WINDOW_CHANGE, pkg = KEYBOARD)
 
         assertEquals(INSTAGRAM, monitor.foregroundPackage())
+    }
+
+    @Test
+    fun `the notification shade covers the app, so passive dwell under it asks for no screenshot`() {
+        monitor.setTransientPackages(setOf(KEYBOARD), overlays = setOf(SYSTEM_UI))
+        event(InteractionKind.WINDOW_CHANGE)
+        event(InteractionKind.WINDOW_CHANGE, pkg = SYSTEM_UI)
+
+        assertNull(monitor.foregroundPackage())
+        assertTrue(tickAt(now.plus(config.passiveDwellAfter).plusSeconds(30)).none { it is MonitorAction.CheckVision })
+
+        event(InteractionKind.TAP)
+        assertEquals(INSTAGRAM, monitor.foregroundPackage())
+        assertEquals(1, tickAt(now.plus(config.passiveDwellAfter)).filterIsInstance<MonitorAction.CheckVision>().size)
+    }
+
+    @Test
+    fun `a vision check lost to the service shutting down doesn't block later checks`() {
+        event(InteractionKind.WINDOW_CHANGE)
+        assertEquals(1, tickAt(now.plus(config.passiveDwellAfter)).filterIsInstance<MonitorAction.CheckVision>().size)
+
+        monitor.updateScope(MonitorScope.EMPTY)
+        monitor.leaveForeground()
+        monitor.updateScope(MonitorScope(mapOf(INSTAGRAM to instagram), null))
+        event(InteractionKind.WINDOW_CHANGE)
+
+        assertEquals(1, tickAt(now.plus(config.passiveDwellAfter)).filterIsInstance<MonitorAction.CheckVision>().size)
+    }
+
+    @Test
+    fun `an answer to a drift nobody appealed settles nothing`() {
+        val drift = nudgeByScrolling()
+
+        monitor.resolveAppeal(INSTAGRAM, agentAnswered = true)
+
+        assertEquals(1, tickAt(drift.reblockAt).filterIsInstance<MonitorAction.Reblock>().size)
     }
 
     @Test
@@ -242,6 +270,8 @@ class DriftMonitorTest {
 
     private companion object {
         const val INSTAGRAM = "com.instagram.android"
+        const val KEYBOARD = "com.google.android.inputmethod.latin"
+        const val SYSTEM_UI = "com.android.systemui"
         const val STEP_MS = 200L
         val START: Instant = Instant.parse("2026-09-25T10:00:00Z")
     }

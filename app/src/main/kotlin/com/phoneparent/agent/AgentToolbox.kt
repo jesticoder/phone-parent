@@ -1,6 +1,5 @@
 package com.phoneparent.agent
 
-import com.phoneparent.monitor.GrantPurposeStore
 import com.phoneparent.policy.PackageEnumerator
 import com.phoneparent.policy.PolicyEngine
 import java.time.Duration
@@ -37,8 +36,6 @@ class AgentToolbox(
     private val contextBuilder: ContextBuilder,
     private val policy: PolicyRunner,
     private val gateStatus: NotificationGateStatus = NotificationGateStatus.UNAVAILABLE,
-    /** Where a grant's scrolling_expected goes, for flexible mode's monitor. */
-    private val purposes: GrantPurposeStore = GrantPurposeStore.NONE,
     private val clock: () -> Instant = { Instant.now() },
     private val zone: () -> ZoneId = { ZoneId.systemDefault() },
     private val onError: (String, Throwable) -> Unit = { _, _ -> }
@@ -68,11 +65,6 @@ class AgentToolbox(
         if (packages.isEmpty()) throw ToolInputException("packages must name at least one app")
         val minutes = input.minutes("minutes", AgentConfig.MAX_GRANT_MINUTES)
         val reason = input.text("reason")
-        val scrollingExpected = when (val value = input["scrolling_expected"]) {
-            null -> false
-            is Boolean -> value
-            else -> throw ToolInputException("scrolling_expected must be true or false")
-        }
 
         val (batchId, expiresAt) = policy.run {
             val setup = policyEngine.setupSnapshot() ?: throw ToolInputException("First-run setup is not complete")
@@ -85,22 +77,13 @@ class AgentToolbox(
                 throw ToolInputException("not an installed app: ${unknown.joinToString()}; use the listed package names")
             }
             val batchId = policyEngine.grant(packages, Duration.ofMinutes(minutes), reason)
-            try {
-                purposes.save(batchId, scrollingExpected)
-            } catch (e: Exception) {
-                // The grant stands; the monitor just treats it as not expecting scrolling (the stricter default).
-                onError("Saving the grant's scrolling_expected failed", e)
-            }
             val expiresAt = policyEngine.activeGrantsSnapshot().firstOrNull { it.batchId == batchId }?.expiresAt
             batchId to (expiresAt ?: clock().plus(Duration.ofMinutes(minutes)))
         }
 
         val apps = packages.map(labeler::label).sorted().joinToString(", ")
         log.append(
-            LogEntry(
-                clock(), negotiationId, LogKind.GRANTED,
-                "$apps for $minutes min (reason: $reason${if (scrollingExpected) "; scrolling expected" else ""})", batchId
-            )
+            LogEntry(clock(), negotiationId, LogKind.GRANTED, "$apps for $minutes min (reason: $reason)", batchId)
         )
         return ToolOutcome("Granted $apps for $minutes min, until ${formatTime(expiresAt)}. grant_id=$batchId")
     }

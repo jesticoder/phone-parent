@@ -72,7 +72,7 @@ Beyond the "sparing, on-demand" screen watching described in the appendix, the a
 
 **Chosen approach (for flexible mode's re-block): hybrid.** An always-on, on-device accessibility interaction signal (scrolling vs. composing) is the primary check; only ambiguous passive dwell escalates to an occasional screenshot + vision check, at roughly a 2-minute cadence.
 
-**Built (2026-09-25)** — see the Monitoring section of `AGENTS.md`. `MonitorService` (an accessibility service the user switches on once in Settings; Device Owner can't) watches only apps under a live grant, only in flexible mode. A sustained run of scrolling the grant didn't expect is drift at once; passive dwell escalates to a downscaled screenshot judged by Claude Haiku 4.5 against the goals and the grant's purpose (2-minute default cadence, one constant). Drift gets a nudge overlay, a one-minute grace, then a re-block through the policy engine's revoke; the nudge's Appeal opens the agent chat pre-filled, and the agent decides with its own tools. Drift and re-blocks go into the grant log. Without the service, flexible mode works as before and the launcher shows "monitoring off". Still open: measuring battery drain on a real device (phase 7); a "lite" accessibility-only mode toggle; continuous vision polling (deliberately not built); and the smaller gaps listed in `AGENTS.md`.
+**Built (2026-09-25)** — see the Monitoring section of `AGENTS.md`. `MonitorService` (an accessibility service the user switches on once in Settings; Device Owner can't) watches only apps under a live grant, only in flexible mode. A sustained run of scrolling is drift at once; passive dwell escalates to a downscaled screenshot judged by Claude Haiku 4.5 against the goals and the grant's purpose (2-minute default cadence, one constant). Drift gets a nudge overlay, a one-minute grace, then a re-block through the policy engine's revoke; the nudge's Appeal opens the agent chat for the user's side, and the agent decides with its own tools. Drift and re-blocks go into the grant log. Without the service, flexible mode works as before and the launcher shows "monitoring off". Still open: measuring battery drain on a real device (phase 7); a "lite" accessibility-only mode toggle; continuous vision polling (deliberately not built); and the smaller gaps listed in `AGENTS.md`.
 
 ## Build phases (project at `~/Documents/ai/phone-parent/`)
 You can start **now without a phone**: the Android Emulator supports `dpm set-device-owner`.
@@ -90,7 +90,7 @@ You can start **now without a phone**: the Android Emulator supports `dpm set-de
 - Say "waiting for a text from Anna": send an SMS to the emulator via `adb emu sms send` and check that it comes through while other notifications are silenced.
 - Airplane mode: check that the offline fallback whitelist still works and nothing is bricked.
 - The emergency unlock code removes all restrictions.
-- Flexible mode, monitoring enabled: scrolling a granted app that wasn't granted for scrolling gets a nudge, then a re-block about a minute later; typing in it never does.
+- Flexible mode, monitoring enabled: scrolling a granted app gets a nudge, then a re-block about a minute later; typing in it never does.
 
 ## Decision for you after reading
 The plan is for me to scaffold phases 1–2 on the emulator first, so you can see the "can't turn it off" part working before buying a phone.

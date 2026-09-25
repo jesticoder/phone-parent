@@ -22,7 +22,6 @@ class MonitorPolicyTest {
     private var unlocked = false
     private val policy = MonitorPolicy(
         policyEngine = h.engine,
-        purposes = h.purposes,
         policy = DirectPolicyRunner,
         log = h.log,
         labeler = fakeLabeler,
@@ -33,14 +32,13 @@ class MonitorPolicyTest {
     )
 
     @Test
-    fun `the scope is read from live grants and their stored purpose`() {
+    fun `the scope is read from live grants and their stated purpose`() {
         val batchId = h.engine.grant(setOf(TIKTOK), Duration.ofMinutes(20), "a recipe video")
-        h.purposes.save(batchId, scrollingExpected = true)
 
         val app = policy.readScope().apps.getValue(TIKTOK)
 
         assertEquals(setOf(batchId), app.batchIds)
-        assertTrue(app.scrollingExpected)
+        assertEquals("a recipe video", app.reason)
         unlocked = true
         assertTrue(policy.readScope().isEmpty)
     }

@@ -235,10 +235,8 @@ class ContextBuilder(
                     )
                     append(
                         "Behaviour monitoring (when the situation says it is on): granted apps are watched for drift " +
-                            "from the purpose you granted them for. A long run of scrolling counts as drift unless you set " +
-                            "scrolling_expected on the grant, so set it when the purpose itself means scrolling (reading an " +
-                            "article, browsing a shop, looking through photos) and leave it off when it doesn't (replying to " +
-                            "a message, a quick lookup). Drift is nudged, then the grant is revoked after a short grace " +
+                            "from the purpose you granted them for. A long run of scrolling always counts as drift; if the " +
+                            "purpose itself means scrolling, the user can appeal the nudge and you decide. Drift is nudged, then the grant is revoked after a short grace " +
                             "period; it shows in the log as \"monitor flagged drift\" and \"monitor re-blocked\". Weigh recent " +
                             "drift when the same app is asked for again.\n"
                     )

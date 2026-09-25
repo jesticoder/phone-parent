@@ -1,6 +1,5 @@
 package com.phoneparent.agent
 
-import com.phoneparent.monitor.GrantPurposeStore
 import com.phoneparent.monitor.MonitoringStatus
 import com.phoneparent.policy.FakeExpiryScheduler
 import com.phoneparent.policy.FakeGrantStore
@@ -70,17 +69,6 @@ class FakeNotificationGateStatus(var available: Boolean = true) : NotificationGa
     override fun available(): Boolean = available
 }
 
-class FakeGrantPurposeStore : GrantPurposeStore {
-    val scrolling = mutableMapOf<String, Boolean>()
-
-    override fun save(batchId: String, scrollingExpected: Boolean) {
-        scrolling[batchId] = scrollingExpected
-    }
-
-    override fun scrollingExpected(batchIds: Collection<String>): Set<String> =
-        batchIds.filterTo(mutableSetOf()) { scrolling[it] == true }
-}
-
 class FakeMonitoringStatus(var enabled: Boolean = false) : MonitoringStatus {
     override fun enabled(): Boolean = enabled
 }
@@ -148,7 +136,6 @@ class AgentHarness(
     val dnd = FakeDnd()
     val usage = FakeUsageSource()
     val gateStatus = FakeNotificationGateStatus()
-    val purposes = FakeGrantPurposeStore()
     val monitoringStatus = FakeMonitoringStatus()
     val errors = mutableListOf<String>()
 
@@ -176,7 +163,6 @@ class AgentHarness(
         contextBuilder = contextBuilder,
         policy = DirectPolicyRunner,
         gateStatus = gateStatus,
-        purposes = purposes,
         clock = clock::get,
         zone = { zone },
         onError = { message, _ -> errors += message }

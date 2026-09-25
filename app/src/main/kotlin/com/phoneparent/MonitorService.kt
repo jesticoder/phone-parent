@@ -34,6 +34,8 @@ import com.phoneparent.monitor.MonitorScope
 import com.phoneparent.monitor.MonitoringStatus
 import com.phoneparent.monitor.ScreenshotSizing
 import com.phoneparent.monitor.VisionRequest
+import com.phoneparent.monitor.VisionResult
+import com.phoneparent.monitor.VisionVerdict
 import java.io.ByteArrayOutputStream
 import java.time.Duration
 import java.time.Instant
@@ -90,7 +92,7 @@ class MonitorService : AccessibilityService() {
         worker = Executors.newSingleThreadScheduledExecutor()
         visionExecutor = Executors.newSingleThreadExecutor()
         overlay = NudgeOverlay(this)
-        monitor.setTransientPackages(transientPackages())
+        monitor.setTransientPackages(keyboardPackages(), overlays = setOf(SYSTEM_UI))
         registerReceiver(screenOffReceiver, IntentFilter(Intent.ACTION_SCREEN_OFF))
         worker.execute { refreshScope() }
     }
@@ -208,7 +210,7 @@ class MonitorService : AccessibilityService() {
         }
     }
 
-    /** Appeal tapped on the nudge: hold the re-block and open the agent chat with the drift pre-filled. */
+    /** Appeal tapped on the nudge: hold the re-block and open the agent chat for the user's side of it. */
     private fun appeal(packageName: String, context: String, prompt: String) {
         worker.execute {
             if (monitor.holdForAppeal(packageName, app.clock()) == null) return@execute
@@ -222,30 +224,50 @@ class MonitorService : AccessibilityService() {
             monitor.onVisionFailed(packageName)
             return
         }
-        takeScreenshot(Display.DEFAULT_DISPLAY, worker, object : TakeScreenshotCallback {
-            override fun onSuccess(result: ScreenshotResult) {
-                val jpeg = try {
-                    encode(result)
-                } finally {
-                    result.hardwareBuffer.close()
+        try {
+            takeScreenshot(Display.DEFAULT_DISPLAY, worker, object : TakeScreenshotCallback {
+                override fun onSuccess(result: ScreenshotResult) {
+                    try {
+                        judge(action, result)
+                    } catch (e: Exception) {
+                        logError("Vision check failed", e)
+                        monitor.onVisionFailed(packageName)
+                    }
                 }
-                // Only judge a frame of the app it was taken for.
-                if (jpeg == null || monitor.foregroundPackage() != packageName) {
-                    monitor.onVisionFailed(packageName)
-                    return
-                }
-                val request = VisionRequest(jpeg, app.monitorPolicy.label(packageName), action.app.reason, action.goals)
-                visionExecutor.execute {
-                    val verdict = app.visionJudge.judge(request)
-                    runCatching { worker.execute { perform(monitor.onVisionResult(packageName, verdict, app.clock())) } }
-                }
-            }
 
-            override fun onFailure(errorCode: Int) {
-                Log.w(TAG, "takeScreenshot failed: $errorCode")
-                monitor.onVisionFailed(packageName)
+                override fun onFailure(errorCode: Int) {
+                    Log.w(TAG, "takeScreenshot failed: $errorCode")
+                    monitor.onVisionFailed(packageName)
+                }
+            })
+        } catch (e: Exception) {
+            monitor.onVisionFailed(packageName)
+            throw e
+        }
+    }
+
+    private fun judge(action: MonitorAction.CheckVision, result: ScreenshotResult) {
+        val packageName = action.app.packageName
+        val jpeg = try {
+            encode(result)
+        } finally {
+            result.hardwareBuffer.close()
+        }
+        // Only judge a frame of the app it was taken for.
+        if (jpeg == null || monitor.foregroundPackage() != packageName) {
+            monitor.onVisionFailed(packageName)
+            return
+        }
+        val request = VisionRequest(jpeg, app.monitorPolicy.label(packageName), action.app.reason, action.goals)
+        visionExecutor.execute {
+            val verdict = try {
+                app.visionJudge.judge(request)
+            } catch (e: Exception) {
+                logError("Vision check failed", e)
+                VisionResult(VisionVerdict.UNSURE)
             }
-        })
+            runCatching { worker.execute { perform(monitor.onVisionResult(packageName, verdict, app.clock())) } }
+        }
     }
 
     /** Hardware frame -> downscaled JPEG bytes, in memory only. */
@@ -270,14 +292,11 @@ class MonitorService : AccessibilityService() {
         return interactive && !locked
     }
 
-    /** Events from these say nothing about which app the user is in: system UI and keyboards. */
-    private fun transientPackages(): Set<String> {
-        val keyboards = try {
-            getSystemService(InputMethodManager::class.java)?.enabledInputMethodList?.map { it.packageName }.orEmpty()
-        } catch (e: Exception) {
-            emptyList()
-        }
-        return setOf(SYSTEM_UI) + keyboards
+    /** Keyboards' events say nothing about which app the user is in. */
+    private fun keyboardPackages(): Set<String> = try {
+        getSystemService(InputMethodManager::class.java)?.enabledInputMethodList?.mapTo(mutableSetOf()) { it.packageName }.orEmpty()
+    } catch (e: Exception) {
+        emptySet()
     }
 
     private fun reblockQuietly(drift: Drift) {

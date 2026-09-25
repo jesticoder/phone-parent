@@ -53,7 +53,7 @@ class MonitorScopeTest {
         val grants = listOf(grant("b1", INSTAGRAM))
 
         assertTrue(compute(OperatingMode.COMMITMENT, grants).isEmpty)
-        assertTrue(MonitorScope.compute(null, grants, emptySet(), SELF, false, now).isEmpty)
+        assertTrue(MonitorScope.compute(null, grants, SELF, false, now).isEmpty)
         assertTrue(compute(OperatingMode.FLEXIBLE, grants, unlocked = true).isEmpty)
     }
 
@@ -65,29 +65,26 @@ class MonitorScopeTest {
     }
 
     @Test
-    fun `several grants for one app merge, and any that expected scrolling counts`() {
+    fun `several grants for one app merge under the newest purpose`() {
         val scope = compute(
             OperatingMode.FLEXIBLE,
             listOf(
                 grant("b1", INSTAGRAM, "DMs", grantedMinutesAgo = 20, minutesLeft = 40),
                 grant("b2", INSTAGRAM, "browse a shop", grantedMinutesAgo = 2, minutesLeft = 10)
-            ),
-            scrolling = setOf("b2")
+            )
         )
 
         val app = scope.apps.getValue(INSTAGRAM)
         assertEquals(setOf("b1", "b2"), app.batchIds)
         assertEquals("browse a shop", app.reason)
-        assertTrue(app.scrollingExpected)
         assertEquals(now.plus(Duration.ofMinutes(40)), app.expiresAt)
     }
 
     private fun compute(
         mode: OperatingMode,
         grants: List<Grant>,
-        scrolling: Set<String> = emptySet(),
         unlocked: Boolean = false
-    ) = MonitorScope.compute(setup(mode), grants, scrolling, SELF, unlocked, now)
+    ) = MonitorScope.compute(setup(mode), grants, SELF, unlocked, now)
 
     private companion object {
         const val SELF = "com.phoneparent"

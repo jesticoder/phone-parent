@@ -159,8 +159,7 @@ Shut down with `adb emu kill` when done.
   silently stops. Only summaries leave the phone (PLAN.md privacy table).
 - Grant/claim log: Room `agent_log` (append-only, `data/RoomGrantLog`); `contact_allowances` is
   what the ContactGate reads (below); `PriorityDnd` also widens DND priority senders to contacts.
-  Both modes negotiate time-boxed grants; FLEXIBLE adds the goals. `grant_apps`' optional
-  `scrolling_expected` goes to `grant_purposes` for the monitor (below).
+  Both modes negotiate time-boxed grants; FLEXIBLE adds the goals.
 - API key: `EncryptedApiKeyStore` (EncryptedSharedPreferences), entered on the adb-only
   `MainActivity`. Usage summary needs usage access and DND needs notification-policy access —
   both one-time Settings approvals; without them the agent is told "unknown"/gets a tool error.
@@ -268,15 +267,17 @@ Shut down with `adb emu kill` when done.
 - **Scope**: `MonitorScope.compute` — only packages under a live grant, only in FLEXIBLE mode,
   never never-blocked packages or this app, nothing after an emergency unlock. With an empty scope
   the service narrows its own subscription to window changes only.
-- **Drift**: an unbroken run of active scrolling (`scrollingDriftAfter`) unless the grant set
-  `scrolling_expected`; or passive dwell -> screenshot -> `monitor/VisionJudge` (Claude Haiku 4.5,
-  structured output, the agent's `MessagesClientFactory` + `ApiKeyStore`; every failure is
-  "unsure", which never re-blocks) says off goal. Drift -> overlay nudge -> `nudgeGrace` -> re-block
-  via `monitor/MonitorPolicy.reblock` = `PolicyEngine.revoke` of every live batch covering the app
-  (so a multi-app batch ends whole). DRIFT/REBLOCKED rows go to the agent log. Appeal (nudge button)
-  holds the re-block `appealHold` and opens `LauncherActivity` pre-filled; an answered negotiation
-  settles it (the agent revokes or leaves the grant), a failed one lets the re-block proceed.
-  Switching the service off during grace re-blocks at once (`onDestroy`).
+- **Drift**: an unbroken run of active scrolling (`scrollingDriftAfter`), always — there is no
+  per-grant opt-out, a false positive is what the appeal is for; or passive dwell -> screenshot ->
+  `monitor/VisionJudge` (Claude Haiku 4.5, structured output, the agent's `MessagesClientFactory` +
+  `ApiKeyStore`; every failure is "unsure", which never re-blocks) says off goal. Drift -> overlay
+  nudge -> `nudgeGrace` -> re-block via `monitor/MonitorPolicy.reblock` = `PolicyEngine.revoke` of
+  every live batch covering the app (so a multi-app batch ends whole). DRIFT/REBLOCKED rows go to
+  the agent log. Appeal (nudge button) holds the re-block `appealHold` and opens `LauncherActivity`,
+  which prefixes the appeal header to whatever the user sends (never editable text); an answered
+  appeal settles only a drift still held for it (the agent revokes or leaves the grant), a failed
+  one lets the re-block proceed. Switching the service off during grace re-blocks at once
+  (`onDestroy`).
 - **Privacy boundary**: `canRetrieveWindowContent="false"`; event text is never read; screenshots
   are downscaled JPEG in memory, sent only in that one vision request, never written; only an
   off-goal verdict plus a coarse `ACTIVITIES` label is logged. Onboarding copy

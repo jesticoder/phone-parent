@@ -145,36 +145,4 @@ class AgentToolboxTest {
     fun `an unknown tool is an error result, not a crash`() {
         assertTrue(h.call("format_phone", emptyMap()).isError)
     }
-
-    @Test
-    fun `grant_apps records scrolling_expected for the monitor, defaulting to false`() {
-        h.call(
-            AgentTools.GRANT_APPS,
-            mapOf("packages" to listOf("com.spotify.music"), "minutes" to 20, "reason" to "run")
-        )
-        val browse = h.call(
-            AgentTools.GRANT_APPS,
-            mapOf(
-                "packages" to listOf("com.google.android.apps.maps"), "minutes" to 20,
-                "reason" to "browse cafes nearby", "scrolling_expected" to true
-            )
-        )
-
-        assertFalse(browse.content, browse.isError)
-        val batches = h.engine.activeGrantsSnapshot().associate { it.packageName to it.batchId }
-        assertEquals(false, h.purposes.scrolling[batches.getValue("com.spotify.music")])
-        assertEquals(true, h.purposes.scrolling[batches.getValue("com.google.android.apps.maps")])
-        assertTrue(h.log.entries.last().text.contains("scrolling expected"))
-    }
-
-    @Test
-    fun `grant_apps refuses a scrolling_expected that isn't a boolean`() {
-        val outcome = h.call(
-            AgentTools.GRANT_APPS,
-            mapOf("packages" to listOf("com.spotify.music"), "minutes" to 20, "reason" to "r", "scrolling_expected" to "yes")
-        )
-
-        assertTrue(outcome.isError)
-        assertTrue(h.engine.activeGrantsSnapshot().isEmpty())
-    }
 }

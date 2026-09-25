@@ -22,8 +22,8 @@ data class MonitorConfig(
     val textEventsForComposing: Int = 3,
     /** No scroll, text, tap, or screen change for this long in the foreground app = passive dwell. */
     val passiveDwellAfter: Duration = Duration.ofSeconds(30),
-    /** An unbroken run of active scrolling this long, in an app whose grant didn't expect
-     *  scrolling, is drift. Short enough to count as "caught instantly" next to the vision cadence. */
+    /** An unbroken run of active scrolling this long in a granted app is drift. Short enough to
+     *  count as "caught instantly" next to the vision cadence. */
     val scrollingDriftAfter: Duration = Duration.ofSeconds(15),
     /**
      * THE cadence knob: the least time between two screenshots + vision checks of the same app

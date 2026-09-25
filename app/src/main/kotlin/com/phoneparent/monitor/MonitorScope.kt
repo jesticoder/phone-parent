@@ -14,9 +14,6 @@ data class MonitoredApp(
     val batchIds: Set<String>,
     /** The stated purpose of the grant (the newest one, if several cover the app). */
     val reason: String,
-    /** The agent marked scrolling as part of the purpose (reading, browsing a shop), so a run of
-     *  scrolling is not drift here. Passive dwell still escalates to vision. */
-    val scrollingExpected: Boolean,
     val expiresAt: Instant
 )
 
@@ -37,7 +34,6 @@ data class MonitorScope(val apps: Map<String, MonitoredApp>, val goals: String?)
         fun compute(
             setup: PolicySetup?,
             activeGrants: List<Grant>,
-            scrollingExpectedBatches: Set<String>,
             selfPackage: String,
             emergencyUnlocked: Boolean,
             now: Instant
@@ -53,31 +49,10 @@ data class MonitorScope(val apps: Map<String, MonitoredApp>, val goals: String?)
                         packageName = packageName,
                         batchIds = grants.mapTo(mutableSetOf()) { it.batchId },
                         reason = newest.reason,
-                        scrollingExpected = grants.any { it.batchId in scrollingExpectedBatches },
                         expiresAt = grants.maxOf { it.expiresAt }
                     )
                 }
             return MonitorScope(apps, setup.goals)
-        }
-    }
-}
-
-/**
- * What the agent said about a grant's purpose that the monitor needs: whether scrolling is part of
- * it. Written by the `grant_apps` tool, keyed by grant batch; a batch with no row (a hand grant
- * from the adb-only debug screen) doesn't expect scrolling. Blocking calls, off the main thread.
- */
-interface GrantPurposeStore {
-    fun save(batchId: String, scrollingExpected: Boolean)
-
-    /** Which of [batchIds] were granted with scrolling expected. */
-    fun scrollingExpected(batchIds: Collection<String>): Set<String>
-
-    companion object {
-        /** Remembers nothing: every grant is treated as not expecting scrolling. */
-        val NONE = object : GrantPurposeStore {
-            override fun save(batchId: String, scrollingExpected: Boolean) = Unit
-            override fun scrollingExpected(batchIds: Collection<String>): Set<String> = emptySet()
         }
     }
 }
