@@ -16,7 +16,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 
 /**
- * Phase 6 WebBlock, first cut (PLAN.md: "DNS-level blocking of a configurable list; no TLS
+ * Phase 6 WebBlock (PLAN.md: "DNS-level blocking of a configurable list; no TLS
  * inspection" — closes failure mode #2, the browser/web-app workaround around an app-level
  * block; see PLAN.md's office-hours note on why this is load-bearing, not a footnote).
  *
@@ -205,7 +205,7 @@ class WebBlockVpnService : VpnService() {
         fun stopIntent(context: Context): Intent =
             Intent(context, WebBlockVpnService::class.java).setAction(ACTION_STOP)
 
-        /** Fixed for this first cut (Cloudflare's public resolver): always reachable, doesn't
+        /** Fixed (Cloudflare's public resolver): always reachable, doesn't
          *  depend on whatever DNS the active network hands out. Only DNS traffic to this one
          *  address is routed through the tun — see the class KDoc. */
         private const val UPSTREAM_DNS = "1.1.1.1"
