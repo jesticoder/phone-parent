@@ -199,7 +199,8 @@ Shut down with `adb emu kill` when done.
 
 - **User restrictions**: `UserRestrictions` (`app/src/main/kotlin/com/phoneparent/policy/UserRestrictions.kt`)
   holds the fixed set (`DISALLOW_FACTORY_RESET`, `SAFE_BOOT`, `DEBUGGING_FEATURES`, `APPS_CONTROL`,
-  `INSTALL_APPS`, `ADD_USER`, `CONFIG_DATE_TIME`) and applies/clears them via `DevicePolicyManager`.
+  `INSTALL_APPS`, `ADD_USER`, `CONFIG_DATE_TIME`, `CONFIG_VPN` — the last is WebBlock's, below) and
+  applies/clears them via `DevicePolicyManager`.
   `PhoneParentApplication.performDeviceOwnerStartupTasks()` — the one method both `onCreate()` and
   `BootReceiver` call, and `acknowledgeEmergencyCode()` — (re-)applies them every start once setup
   is complete and the owner has confirmed seeing the unlock code, until the code is used
@@ -238,23 +239,30 @@ Shut down with `adb emu kill` when done.
   SharedPreferences) means a reboot happened, not that time ran backward, and the effective clock
   holds at its last known-good reading until a fresh anchor is established in the new boot session.
   See the KDoc on `MonotonicClock.now()`.
-- **WebBlock**: `webblock/WebBlockVpnService` is a first cut, DNS-level only (PLAN.md: "no TLS
-  inspection"). It routes only DNS through the tun (a virtual resolver address, distinct from the
-  tun's own address, plus the upstream's; not `0.0.0.0/0`), so it never needs a generic TCP/UDP passthrough relay for ordinary traffic — that
-  traffic stays on the normal network path untouched. `webblock/DnsPacket` (pure, unit-tested) does
+- **WebBlock**: `webblock/WebBlockVpnService` is DNS-level only (PLAN.md: "no TLS inspection"). It
+  routes only DNS through the tun (a virtual resolver address, distinct from the tun's own address,
+  plus the upstream's; not `0.0.0.0/0`), so ordinary traffic stays on the normal network path
+  untouched and needs no TCP/UDP passthrough relay. `webblock/DnsPacket` (pure, unit-tested) does
   all IPv4/UDP/DNS parsing and building; `webblock/BlockList` (pure, unit-tested) does the
   domain/subdomain matching; the blocklist is configured in `SettingsActivity`, stored by
   `webblock/WebBlockPrefs`, and re-read per query. `webblock/WebBlockController` (unit-tested) owns
   the rules: the list is add-only after setup (removal only via the emergency unlock, which also
-  turns WebBlock off), and it's activated as an always-on VPN via
-  `DevicePolicyManager.setAlwaysOnVpnPackage` once a blocklist is configured (no user consent
-  dialog needed under Device Owner) — but **not yet with lockdown**: lockdown forces all traffic
-  through the tun, and a DNS-only route would leave every non-DNS packet with nowhere to go.
-  Undefeatable enforcement (surviving a manual "turn this VPN off" in Settings) needs that
-  passthrough relay built first — deferred; until then this only closes the DNS/browser-workaround
-  hole (PLAN.md failure mode #2) for traffic that actually resolves through the configured
-  upstream, not as an unblockable interception layer. Don't wire lockdown without that relay: it
-  would break all non-DNS connectivity, not harden anything.
+  turns WebBlock off), and it's registered as Device Owner's always-on VPN
+  (`DevicePolicyManager.setAlwaysOnVpnPackage`, no consent dialog) once a blocklist is configured,
+  re-registered on every app start (which also restarts it if disconnected).
+- **WebBlock can't be switched off** (measured on the emulator; details in `WebBlockVpnService`'s KDoc):
+  Settings already locks a Device Owner's always-on VPN, but "Reset Mobile Network Settings"
+  cleared it — `DISALLOW_CONFIG_VPN` closes that and blocks the VPN screen, and the platform still
+  starts the always-on VPN under it. After a hard kill nothing restarted the VPN service
+  (`START_STICKY` loses a race with the VPN framework's unbind), so `AdminService` (an empty
+  `DeviceAdminService`, which the system keeps bound for a Device Owner) exists to restart the
+  process, whose startup re-arms WebBlock within seconds. **Never enable lockdown** on the DNS-only
+  route: it would break all non-DNS connectivity. What lockdown would add is failing closed during
+  those seconds of downtime — that would need a full passthrough relay, deliberately not built.
+  Private DNS set to a hostname fails closed (all lookups fail), so it needs no restriction.
+  Not handled (reasoned, not measured): a browser's own DNS-over-HTTPS with a provider the user
+  picks (e.g. Chrome's "Use secure DNS") never reaches the system resolver, so no DNS-level filter
+  sees it.
 
 ## Monitoring (flexible mode: drift detection and re-block)
 
