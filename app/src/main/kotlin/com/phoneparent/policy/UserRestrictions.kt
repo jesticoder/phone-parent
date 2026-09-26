@@ -8,10 +8,12 @@ import android.util.Log
 /**
  * The phase-6 escape-route restrictions (PLAN.md's Feasibility verdict list, plus
  * `DISALLOW_CONFIG_DATE_TIME` for the clock-rollback defense — see [MonotonicClock]'s KDoc for
- * why that alone isn't sufficient and this restriction is still needed as the primary defense).
- * Applied idempotently at every app start and BOOT_COMPLETED while Device Owner (mirrors
- * `registerAsHomeIfOwner` in PhoneParentApplication): `addUserRestriction` no-ops if a
- * restriction is already set, so calling [apply] repeatedly is safe.
+ * why that alone isn't sufficient and this restriction is still needed as the primary defense —
+ * and `DISALLOW_CONFIG_VPN`, which is what keeps WebBlock's always-on VPN from being switched
+ * off: see `WebBlockVpnService`'s KDoc for the Settings path it closes). Applied idempotently at
+ * every app start and BOOT_COMPLETED while Device Owner (mirrors `registerAsHomeIfOwner` in
+ * PhoneParentApplication): `addUserRestriction` no-ops if a restriction is already set, so
+ * calling [apply] repeatedly is safe.
  *
  * [clear] is the emergency unlock code's other half (alongside `PolicyEngine`'s suspend bypass):
  * entering the code is meant to remove *all* restrictions per PLAN.md's verification, and this
@@ -25,7 +27,8 @@ object UserRestrictions {
         UserManager.DISALLOW_APPS_CONTROL,
         UserManager.DISALLOW_INSTALL_APPS,
         UserManager.DISALLOW_ADD_USER,
-        UserManager.DISALLOW_CONFIG_DATE_TIME
+        UserManager.DISALLOW_CONFIG_DATE_TIME,
+        UserManager.DISALLOW_CONFIG_VPN
     )
 
     fun apply(dpm: DevicePolicyManager, admin: ComponentName) {

@@ -32,13 +32,26 @@ import kotlin.concurrent.thread
  * never enters the tun at all and keeps flowing over the normal network path untouched, so a
  * bug here can silence a DNS query at worst, never break general connectivity.
  *
- * That scope cut is also why this is **not yet** wired through
+ * That scope cut is also why this is **never** registered with
  * `DevicePolicyManager.setAlwaysOnVpnPackage(..., lockdownEnabled = true)`: lockdown mode forces
  * *all* traffic through the tun or blocks it, and with only a DNS route configured that would
- * leave every non-DNS packet with nowhere to go. Undefeatable enforcement (surviving a manual
- * "turn off this VPN" in Settings) needs that passthrough relay built first — deferred, tracked
- * in AGENTS.md. Until then this only closes the DNS-workaround hole for traffic that resolves
- * through the tun ([VIRTUAL_DNS] or [UPSTREAM_DNS]); it can still be turned off like an ordinary VPN.
+ * leave every non-DNS packet with nowhere to go. Lockdown isn't what keeps the user from turning
+ * this off anyway (all measured on the emulator):
+ *  - Even without any restriction, a Device Owner's always-on VPN shows as "Controlled by admin"
+ *    in Settings > VPN: its entry, the always-on and lockdown switches, and Forget are disabled.
+ *  - The one path found around that (App info's Force stop/Uninstall/Archive are already disabled
+ *    for a Device Owner) was Settings > System > Reset options > "Reset Mobile Network Settings",
+ *    which clears the always-on package and revokes the VPN. `DISALLOW_CONFIG_VPN` (in
+ *    `UserRestrictions`) makes that reset skip the VPN and blocks the VPN screen outright; the
+ *    platform still starts and restarts a Device Owner's always-on VPN under it.
+ *  - After a hard kill of the process, nothing restarts this service by itself — see
+ *    `AdminService`, whose system binding brings the process, and so WebBlock, back.
+ * What lockdown would add is failing closed: while the VPN is down (those few seconds of a
+ * restart), DNS goes to the network's resolver unfiltered instead of being blocked.
+ *
+ * Blocking applies to lookups that reach the tun ([VIRTUAL_DNS] or [UPSTREAM_DNS]). Private DNS
+ * set to a hostname doesn't route around it: resolution then fails for everything (measured),
+ * which fails closed rather than open.
  *
  * The blocklist is re-read from [WebBlockPrefs] for every query, so a domain added in Settings
  * applies at once without restarting the service.

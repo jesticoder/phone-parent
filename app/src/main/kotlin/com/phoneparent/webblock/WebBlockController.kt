@@ -57,9 +57,10 @@ class DevicePolicyAlwaysOnVpn(
     private val admin: ComponentName
 ) : AlwaysOnVpn {
 
-    /** Always-on only, not lockdown — see [WebBlockVpnService]'s KDoc for why lockdown is
-     *  deferred. Device Owner needs no interactive VPN consent, and the platform starts the
-     *  service itself once it's registered. */
+    /** Always-on, never lockdown — see [WebBlockVpnService]'s KDoc for why lockdown would break
+     *  all non-DNS traffic and what keeps the user from switching this off instead. Device Owner
+     *  needs no interactive VPN consent, and the platform starts the service itself whenever it's
+     *  registered and not already connected, so calling this on every app start also re-arms it. */
     override fun enable() {
         try {
             devicePolicyManager.setAlwaysOnVpnPackage(admin, context.packageName, /* lockdownEnabled = */ false)
