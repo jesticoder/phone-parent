@@ -8,6 +8,9 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.os.SystemClock
 import android.util.Log
+import com.phoneparent.agent.AgentEndpoints
+import com.phoneparent.agent.AgentProvider
+import com.phoneparent.agent.AgentSettingsStore
 import com.phoneparent.agent.AgentToolbox
 import com.phoneparent.agent.AndroidUsageSource
 import com.phoneparent.agent.AnthropicMessagesClientFactory
@@ -18,6 +21,7 @@ import com.phoneparent.agent.ExecutorPolicyRunner
 import com.phoneparent.agent.Negotiator
 import com.phoneparent.agent.NotificationManagerDnd
 import com.phoneparent.agent.PackageManagerLabeler
+import com.phoneparent.agent.SharedPrefsAgentSettingsStore
 import com.phoneparent.data.PolicyDatabase
 import com.phoneparent.data.RoomContactAllowanceStore
 import com.phoneparent.data.RoomEmergencyUnlockStore
@@ -58,7 +62,7 @@ import java.util.concurrent.Executors
  *
  * And flexible mode's behavioural monitor: the shared [driftMonitor] state (fed by [MonitorService],
  * appealed from [LauncherActivity]), [monitorPolicy] for its reads and re-blocks, and [visionJudge],
- * which shares the agent's API client factory and key store.
+ * which shares the agent's API client factory, provider settings, and keys.
  */
 class PhoneParentApplication : Application() {
 
@@ -70,9 +74,22 @@ class PhoneParentApplication : Application() {
     /** Where negotiations run, one at a time, so they queue instead of racing each other. */
     val agentExecutor: ExecutorService = Executors.newSingleThreadExecutor()
 
+    /** The Claude (Anthropic direct) key; its slot predates OpenRouter support and keeps its name. */
     val apiKeyStore: ApiKeyStore by lazy { EncryptedApiKeyStore(this) }
 
-    /** One Claude API client factory for the negotiation agent and the monitor's vision check alike. */
+    val openRouterKeyStore: ApiKeyStore by lazy { EncryptedApiKeyStore(this, EncryptedApiKeyStore.Slot.OPENROUTER) }
+
+    /** Provider and model choice, set only on the adb-only [MainActivity]. */
+    val agentSettingsStore: AgentSettingsStore by lazy { SharedPrefsAgentSettingsStore(this) }
+
+    private val agentEndpoints by lazy {
+        AgentEndpoints(
+            agentSettingsStore,
+            mapOf(AgentProvider.ANTHROPIC to apiKeyStore, AgentProvider.OPENROUTER to openRouterKeyStore)
+        )
+    }
+
+    /** One Messages API client factory for the negotiation agent and the monitor's vision check alike. */
     private val messagesClientFactory = AnthropicMessagesClientFactory()
 
     /** The effective clock policy runs on (see [MonotonicClock]); the monitor times its rules by it too. */
@@ -260,7 +277,7 @@ class PhoneParentApplication : Application() {
         )
         visionJudge = VisionJudge(
             clientFactory = messagesClientFactory,
-            apiKeys = apiKeyStore,
+            endpoints = agentEndpoints,
             onError = { message, throwable -> Log.w(TAG, message, throwable) }
         )
     }
@@ -287,7 +304,7 @@ class PhoneParentApplication : Application() {
         )
         return Negotiator(
             clientFactory = messagesClientFactory,
-            apiKeys = apiKeyStore,
+            endpoints = agentEndpoints,
             contextBuilder = contextBuilder,
             toolbox = AgentToolbox(
                 policyEngine = policyEngine,

@@ -46,7 +46,8 @@ data class MonitorConfig(
         /** How often the monitored set is re-read while it is non-empty (an app switch re-reads it too). */
         val SCOPE_REFRESH_INTERVAL: Duration = Duration.ofSeconds(30)
 
-        /** Vision checks run on Claude Haiku 4.5: a cheap, fast yes/no on one frame. */
+        /** Vision checks default to Claude Haiku 4.5: a cheap, fast yes/no on one frame. The owner can
+         *  pick another model at runtime ([com.phoneparent.agent.AgentSettings]). */
         const val VISION_MODEL = "claude-haiku-4-5"
         const val VISION_MAX_TOKENS = 512L
 

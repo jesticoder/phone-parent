@@ -32,7 +32,8 @@ sealed class NegotiationResult {
 }
 
 /**
- * The Claude API tool-use loop (PLAN.md phase 4): sends the user's message with the
+ * The Messages API tool-use loop (PLAN.md phase 4), on whichever [AgentProvider] and model the
+ * owner set (read per message through [AgentEndpoints]; Claude Sonnet 5 direct by default): sends the user's message with the
  * [ContextBuilder]'s system prompt and the [AgentTools], executes each `tool_use` through the
  * [AgentToolbox], feeds every result back in one user message, and repeats until the model
  * ends its turn with a reply — or [maxToolRounds] round-trips pass, whichever is first.
@@ -48,7 +49,7 @@ sealed class NegotiationResult {
  */
 class Negotiator(
     private val clientFactory: MessagesClientFactory,
-    private val apiKeys: ApiKeyStore,
+    private val endpoints: AgentEndpoints,
     private val contextBuilder: ContextBuilder,
     private val toolbox: AgentToolbox,
     private val log: GrantLog,
@@ -60,42 +61,51 @@ class Negotiator(
 
     private val session = mutableListOf<MessageParam>()
     private var lastActivity: Instant? = null
+    /** Provider and model the current conversation ran on; another model can't continue it. */
+    private var sessionModel: Pair<AgentProvider, String>? = null
 
     /** Forgets the current conversation; the grant/claim log is untouched. */
     @Synchronized
     fun resetConversation() {
         session.clear()
         lastActivity = null
+        sessionModel = null
     }
 
     @Synchronized
     fun negotiate(userText: String): NegotiationResult {
         val text = userText.trim()
         if (text.isEmpty()) return NegotiationResult.Failed("Type what you need.")
-        val apiKey = apiKeys.get()
-            ?: return NegotiationResult.Failed("No Claude API key is set, so the agent can't be asked.")
+        val endpoint = endpoints.current()
+        val provider = endpoint.provider
+        val model = endpoint.settings.resolvedNegotiationModel
+        val apiKey = endpoint.apiKey
+            ?: return NegotiationResult.Failed("No ${provider.keyLabel} is set, so the agent can't be asked.")
 
         val negotiationId = newId()
         val now = clock()
         val idleSince = lastActivity
         if (idleSince == null || Duration.between(idleSince, now) > AgentConfig.SESSION_IDLE ||
-            session.size >= AgentConfig.MAX_SESSION_MESSAGES
+            session.size >= AgentConfig.MAX_SESSION_MESSAGES ||
+            // Echoed turns (thinking signatures included) belong to the model that wrote them.
+            sessionModel != provider to model
         ) {
             session.clear()
         }
         lastActivity = now
+        sessionModel = provider to model
         log.append(LogEntry(now, negotiationId, LogKind.CLAIM, "\"${text.take(MAX_LOGGED_CLAIM)}\""))
 
         val result = try {
-            runLoop(clientFactory.forKey(apiKey), text, negotiationId)
+            runLoop(clientFactory.forKey(provider, apiKey), model, text, negotiationId)
         } catch (e: UnauthorizedException) {
-            fail(e, "The Claude API key was rejected.")
+            fail(e, "The ${provider.keyLabel} was rejected.")
         } catch (e: PermissionDeniedException) {
-            fail(e, "The Claude API key isn't allowed to use ${AgentConfig.MODEL}.")
+            fail(e, "The ${provider.keyLabel} isn't allowed to use $model.")
         } catch (e: RateLimitException) {
             fail(e, "The agent is rate-limited right now; try again in a minute.")
         } catch (e: AnthropicServiceException) {
-            fail(e, "The Claude API returned an error (${e.statusCode()}); try again shortly.")
+            fail(e, "The ${provider.displayName} API returned an error (${e.statusCode()}) for $model; try again shortly.")
         } catch (e: AnthropicIoException) {
             fail(e, "Couldn't reach the agent (offline or timed out). Your never-blocked apps still work.")
         } catch (e: AnthropicException) {
@@ -123,12 +133,12 @@ class Negotiator(
         return NegotiationResult.Failed(message)
     }
 
-    private fun runLoop(client: MessagesClient, text: String, negotiationId: String): NegotiationResult {
+    private fun runLoop(client: MessagesClient, model: String, text: String, negotiationId: String): NegotiationResult {
         session += MessageParam.builder().role(MessageParam.Role.USER).content(text).build()
 
         repeat(maxToolRounds) {
             val prompt = contextBuilder.build()
-            val response = client.create(request(prompt))
+            val response = client.create(request(prompt, model))
             val stopReason = response.stopReason().orElse(null)
             val toolUses = response.content().mapNotNull { it.toolUse().orElse(null) }
 
@@ -148,19 +158,30 @@ class Negotiator(
                     session += response.toParam()
                     return reply(response)
                 }
-                else -> {
+                StopReason.END_TURN, StopReason.STOP_SEQUENCE -> {
+                    if (toolUses.isNotEmpty()) {
+                        // Only a tool_use stop runs tools; a non-Claude model behind OpenRouter
+                        // can mix the two, and a half-answered turn can't be continued.
+                        return NegotiationResult.Failed("The agent's reply couldn't be read; try again.")
+                    }
                     session += response.toParam()
                     return reply(response)
                 }
+                else ->
+                    // Missing or unrecognised (pause_turn, context window exceeded, or anything an
+                    // OpenRouter-routed model returns that isn't in the Anthropic set): never run tools from it.
+                    return NegotiationResult.Failed("The agent's reply couldn't be read; try again.")
             }
         }
         return NegotiationResult.Failed("The agent took too many steps without answering; try again.")
     }
 
-    private fun request(prompt: AgentPrompt): MessageCreateParams = MessageCreateParams.builder()
-        .model(AgentConfig.MODEL)
+    private fun request(prompt: AgentPrompt, model: String): MessageCreateParams = MessageCreateParams.builder()
+        .model(model)
         .maxTokens(AgentConfig.MAX_TOKENS)
-        // Adaptive thinking is Sonnet 5's default when `thinking` is omitted.
+        // Adaptive thinking is Sonnet 5's default when `thinking` is omitted; omitting it is valid for
+        // any model OpenRouter routes to. The cache breakpoint below is too: OpenRouter's schema takes
+        // it for every model, translating it where the provider caches (Gemini) and ignoring it elsewhere.
         .systemOfTextBlockParams(
             listOf(
                 TextBlockParam.builder()

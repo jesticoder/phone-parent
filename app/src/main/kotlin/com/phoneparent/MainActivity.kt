@@ -11,9 +11,13 @@ import android.view.Gravity
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.RadioGroup
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import com.phoneparent.agent.AgentProvider
+import com.phoneparent.agent.AgentSettings
+import com.phoneparent.agent.ApiKeyStore
 import com.phoneparent.policy.Grant
 import com.phoneparent.policy.ListEditRefusedException
 import com.phoneparent.policy.PolicySetup
@@ -26,10 +30,12 @@ import java.util.concurrent.atomic.AtomicBoolean
  * Debug screen: proves Device Owner is held (phase 1), and exercises the PolicyEngine by hand —
  * grant a package for N minutes, watch its remaining time count down, revoke early, force a
  * reconciliation pass, or try to edit the stored never-blocked list (subject to its mode's gate).
- * Sends the owner to [SetupActivity] until first-run setup is complete. Also where the Claude
- * API key the phase-4 agent uses is entered (stored encrypted, see
- * [com.phoneparent.agent.EncryptedApiKeyStore]); like the rest of this screen it is reachable
- * only via adb, never from the supervised HOME.
+ * Sends the owner to [SetupActivity] until first-run setup is complete. Also where the agent's
+ * API keys are entered — Claude and OpenRouter, each in its own encrypted slot (see
+ * [com.phoneparent.agent.EncryptedApiKeyStore]) — and its provider and negotiation/vision models
+ * are chosen ([com.phoneparent.agent.AgentSettings]). Like the rest of this screen that is reachable
+ * only via adb, never from the supervised HOME: letting the supervised user switch the
+ * negotiation to a weaker model would be an escape hatch.
  */
 class MainActivity : AppCompatActivity() {
 
@@ -67,6 +73,14 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvApiKeyStatus: TextView
     private lateinit var etApiKey: EditText
     private lateinit var btnSaveApiKey: Button
+    private lateinit var tvAgentSettingsStatus: TextView
+    private lateinit var rgProvider: RadioGroup
+    private lateinit var etNegotiationModel: EditText
+    private lateinit var etVisionModel: EditText
+    private lateinit var btnSaveAgentSettings: Button
+    private lateinit var tvOpenRouterKeyStatus: TextView
+    private lateinit var etOpenRouterKey: EditText
+    private lateinit var btnSaveOpenRouterKey: Button
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val app: PhoneParentApplication by lazy { application as PhoneParentApplication }
@@ -106,6 +120,14 @@ class MainActivity : AppCompatActivity() {
         tvApiKeyStatus = findViewById(R.id.tvApiKeyStatus)
         etApiKey = findViewById(R.id.etApiKey)
         btnSaveApiKey = findViewById(R.id.btnSaveApiKey)
+        tvAgentSettingsStatus = findViewById(R.id.tvAgentSettingsStatus)
+        rgProvider = findViewById(R.id.rgProvider)
+        etNegotiationModel = findViewById(R.id.etNegotiationModel)
+        etVisionModel = findViewById(R.id.etVisionModel)
+        btnSaveAgentSettings = findViewById(R.id.btnSaveAgentSettings)
+        tvOpenRouterKeyStatus = findViewById(R.id.tvOpenRouterKeyStatus)
+        etOpenRouterKey = findViewById(R.id.etOpenRouterKey)
+        btnSaveOpenRouterKey = findViewById(R.id.btnSaveOpenRouterKey)
 
         tvTargetPackage.text = "Target package: $TARGET_PACKAGE"
         btnToggleSuspend.setOnClickListener { onToggleSuspendClicked() }
@@ -113,8 +135,14 @@ class MainActivity : AppCompatActivity() {
         btnReconcileNow.setOnClickListener { onReconcileClicked() }
         btnNeverBlockedAdd.setOnClickListener { onNeverBlockedClicked(add = true) }
         btnNeverBlockedRemove.setOnClickListener { onNeverBlockedClicked(add = false) }
-        btnSaveApiKey.setOnClickListener { onSaveApiKeyClicked() }
+        btnSaveApiKey.setOnClickListener { onSaveApiKeyClicked(app.apiKeyStore, etApiKey, AgentProvider.ANTHROPIC) }
+        btnSaveOpenRouterKey.setOnClickListener {
+            onSaveApiKeyClicked(app.openRouterKeyStore, etOpenRouterKey, AgentProvider.OPENROUTER)
+        }
+        rgProvider.setOnCheckedChangeListener { _, _ -> showModelHints(selectedProvider()) }
+        btnSaveAgentSettings.setOnClickListener { onSaveAgentSettingsClicked() }
         refreshApiKeyStatus()
+        loadAgentSettings()
 
         refreshState()
     }
@@ -303,23 +331,27 @@ class MainActivity : AppCompatActivity() {
         }
     }.trimEnd()
 
-    private fun onSaveApiKeyClicked() {
-        val key = etApiKey.text.toString().trim()
+    private fun onSaveApiKeyClicked(store: ApiKeyStore, field: EditText, provider: AgentProvider) {
+        val key = field.text.toString().trim()
         if (key.isEmpty()) {
             Toast.makeText(this, "Enter an API key", Toast.LENGTH_SHORT).show()
             return
         }
         app.agentExecutor.execute {
             val saved = try {
-                app.apiKeyStore.set(key)
+                store.set(key)
                 true
             } catch (e: Exception) {
-                Log.e(TAG, "saving API key failed", e)
+                Log.e(TAG, "saving ${provider.keyLabel} failed", e)
                 false
             }
             mainHandler.post {
-                etApiKey.text.clear()
-                Toast.makeText(this, if (saved) "API key saved" else "Saving API key failed", Toast.LENGTH_SHORT).show()
+                field.text.clear()
+                Toast.makeText(
+                    this,
+                    if (saved) "${provider.keyLabel} saved" else "Saving ${provider.keyLabel} failed",
+                    Toast.LENGTH_SHORT
+                ).show()
                 refreshApiKeyStatus()
             }
         }
@@ -327,8 +359,62 @@ class MainActivity : AppCompatActivity() {
 
     private fun refreshApiKeyStatus() {
         app.agentExecutor.execute {
-            val hasKey = app.apiKeyStore.get() != null
-            mainHandler.post { tvApiKeyStatus.text = if (hasKey) "API key: set" else "API key: not set" }
+            val hasClaudeKey = app.apiKeyStore.get() != null
+            val hasOpenRouterKey = app.openRouterKeyStore.get() != null
+            mainHandler.post {
+                tvApiKeyStatus.text = if (hasClaudeKey) "API key: set" else "API key: not set"
+                tvOpenRouterKeyStatus.text = if (hasOpenRouterKey) "API key: set" else "API key: not set"
+            }
+        }
+    }
+
+    private fun selectedProvider(): AgentProvider =
+        if (rgProvider.checkedRadioButtonId == R.id.rbProviderOpenRouter) AgentProvider.OPENROUTER else AgentProvider.ANTHROPIC
+
+    /** A blank model field means the provider's default, which the hint shows. */
+    private fun showModelHints(provider: AgentProvider) {
+        etNegotiationModel.hint = "Negotiation model (blank = ${provider.defaultNegotiationModel})"
+        etVisionModel.hint = "Screenshot-check model (blank = ${provider.defaultVisionModel})"
+    }
+
+    private fun loadAgentSettings() {
+        app.agentExecutor.execute {
+            val settings = app.agentSettingsStore.load()
+            mainHandler.post {
+                rgProvider.check(
+                    if (settings.provider == AgentProvider.OPENROUTER) R.id.rbProviderOpenRouter else R.id.rbProviderAnthropic
+                )
+                etNegotiationModel.setText(settings.negotiationModel.orEmpty())
+                etVisionModel.setText(settings.visionModel.orEmpty())
+                showModelHints(settings.provider)
+                showAgentSettings(settings)
+            }
+        }
+    }
+
+    private fun showAgentSettings(settings: AgentSettings) {
+        tvAgentSettingsStatus.text = "In use: ${settings.provider.displayName} — negotiation " +
+            "${settings.resolvedNegotiationModel}, screenshot check ${settings.resolvedVisionModel}"
+    }
+
+    private fun onSaveAgentSettingsClicked() {
+        val settings = AgentSettings(
+            provider = selectedProvider(),
+            negotiationModel = etNegotiationModel.text.toString().trim().ifEmpty { null },
+            visionModel = etVisionModel.text.toString().trim().ifEmpty { null }
+        )
+        app.agentExecutor.execute {
+            val saved = try {
+                app.agentSettingsStore.save(settings)
+                true
+            } catch (e: Exception) {
+                Log.e(TAG, "saving agent settings failed", e)
+                false
+            }
+            mainHandler.post {
+                Toast.makeText(this, if (saved) "Provider and models saved" else "Saving failed", Toast.LENGTH_SHORT).show()
+                if (saved) showAgentSettings(settings)
+            }
         }
     }
 

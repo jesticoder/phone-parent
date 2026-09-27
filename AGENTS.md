@@ -146,8 +146,14 @@ Shut down with `adb emu kill` when done.
 - `agent/Negotiator` is the Claude API tool-use loop, run on `PhoneParentApplication.agentExecutor`
   (never the policy executor: its tools hop onto that via `PolicyRunner` for every `PolicyEngine`
   call). It uses the official Anthropic Java SDK (`com.anthropic:anthropic-java`, non-beta
-  `client.messages()`, manual loop) behind the `MessagesClient` seam. Runtime model is
+  `client.messages()`, manual loop) behind the `MessagesClient` seam. Default model is
   `AgentConfig.MODEL` = `claude-sonnet-5` (PLAN.md cost analysis) — don't swap it without the owner.
+- **Provider/model are runtime settings** (`agent/AgentProvider.kt`): Anthropic direct, or the same
+  Messages requests to OpenRouter's Anthropic-compatible endpoint (base `https://openrouter.ai/api`,
+  key via SDK `authToken` = bearer, not `x-api-key`). Negotiation and vision model ids are chosen on
+  the adb-only `MainActivity` — never from HOME (a weaker model would be an escape hatch) — and read
+  per call via `AgentEndpoints`; unset = today's Claude models. Only a `tool_use` stop runs tools: a
+  missing/unrecognised stop reason fails safe (non-Claude models via OpenRouter can return odd ones).
 - The five tools (`AgentTools`, executed by `AgentToolbox`) only act through existing seams:
   `grant_apps`/`revoke` -> `PolicyEngine.grant`/`revoke` (so expiry re-suspend applies unchanged),
   `set_dnd`/`allow_contact` -> `PriorityDnd` + `ContactAllowanceStore`. Tool input is untrusted:
@@ -160,7 +166,8 @@ Shut down with `adb emu kill` when done.
 - Grant/claim log: Room `agent_log` (append-only, `data/RoomGrantLog`); `contact_allowances` is
   what the ContactGate reads (below); `PriorityDnd` also widens DND priority senders to contacts.
   Both modes negotiate time-boxed grants; FLEXIBLE adds the goals.
-- API key: `EncryptedApiKeyStore` (EncryptedSharedPreferences), entered on the adb-only
+- API keys: `EncryptedApiKeyStore` (EncryptedSharedPreferences, one slot per provider; the Claude
+  slot's entry name is original — don't rename it or installs lose their key), entered on the adb-only
   `MainActivity`. Usage summary needs usage access and DND needs notification-policy access —
   both one-time Settings approvals; without them the agent is told "unknown"/gets a tool error.
 - Tests drive the real SDK against OkHttp `MockWebServer` (`agent/NegotiatorTest`) with fakes in
@@ -277,7 +284,7 @@ Shut down with `adb emu kill` when done.
   the service narrows its own subscription to window changes only.
 - **Drift**: an unbroken run of active scrolling (`scrollingDriftAfter`), always — there is no
   per-grant opt-out, a false positive is what the appeal is for; or passive dwell -> screenshot ->
-  `monitor/VisionJudge` (Claude Haiku 4.5, structured output, the agent's `MessagesClientFactory` +
+  `monitor/VisionJudge` (Claude Haiku 4.5 by default, structured output, the agent's `MessagesClientFactory` +
   `ApiKeyStore`; every failure is "unsure", which never re-blocks) says off goal. Drift -> overlay
   nudge -> `nudgeGrace` -> re-block via `monitor/MonitorPolicy.reblock` = `PolicyEngine.revoke` of
   every live batch covering the app (so a multi-app batch ends whole). DRIFT/REBLOCKED rows go to

@@ -11,6 +11,8 @@ import com.phoneparent.policy.NeverBlockedEntry
 import com.phoneparent.policy.OperatingMode
 import com.phoneparent.policy.PolicyEngine
 import com.phoneparent.policy.PolicySetup
+import okhttp3.mockwebserver.MockWebServer
+import java.net.URI
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZoneOffset
@@ -83,6 +85,28 @@ class FakeApiKeyStore(private var key: String? = "test-key") : ApiKeyStore {
     }
 }
 
+class FakeAgentSettingsStore(var settings: AgentSettings = AgentSettings()) : AgentSettingsStore {
+    override fun load(): AgentSettings = settings
+    override fun save(settings: AgentSettings) {
+        this.settings = settings
+    }
+}
+
+/** [AgentEndpoints] over fakes: [claudeKeys] and [openRouterKeys] are the two providers' slots. */
+fun fakeEndpoints(
+    settings: AgentSettingsStore = FakeAgentSettingsStore(),
+    claudeKeys: ApiKeyStore = FakeApiKeyStore(),
+    openRouterKeys: ApiKeyStore = FakeApiKeyStore("or-test-key")
+) = AgentEndpoints(settings, mapOf(AgentProvider.ANTHROPIC to claudeKeys, AgentProvider.OPENROUTER to openRouterKeys))
+
+/**
+ * Points every provider at [server], keeping each real base URL's path — so the SDK's `/v1/messages`
+ * lands on `/v1/messages` for Anthropic and `/api/v1/messages` for OpenRouter, as it would live.
+ */
+fun mockBaseUrls(server: MockWebServer): (AgentProvider) -> String = { provider ->
+    server.url(URI(provider.baseUrl).path.ifEmpty { "/" }).toString().trimEnd('/')
+}
+
 /** Human labels for the harness packages; anything else is labelled by its package name. */
 val fakeLabeler = AppLabeler { pkg -> LABELS[pkg] ?: pkg }
 
@@ -99,8 +123,10 @@ private val LABELS = mapOf(
 class AgentHarness(
     mode: OperatingMode = OperatingMode.FLEXIBLE,
     val clock: MutableClock = MutableClock(Instant.parse("2026-09-21T17:30:00Z")),
-    clientFactory: MessagesClientFactory = MessagesClientFactory { error("no client configured") },
+    clientFactory: MessagesClientFactory = MessagesClientFactory { _, _ -> error("no client configured") },
     val apiKeys: FakeApiKeyStore = FakeApiKeyStore(),
+    val openRouterKeys: FakeApiKeyStore = FakeApiKeyStore("or-test-key"),
+    val settings: FakeAgentSettingsStore = FakeAgentSettingsStore(),
     maxToolRounds: Int = AgentConfig.MAX_TOOL_ROUNDS
 ) {
     val zone: ZoneId = ZoneOffset.UTC
@@ -169,7 +195,7 @@ class AgentHarness(
     )
     val negotiator = Negotiator(
         clientFactory = clientFactory,
-        apiKeys = apiKeys,
+        endpoints = fakeEndpoints(settings, apiKeys, openRouterKeys),
         contextBuilder = contextBuilder,
         toolbox = toolbox,
         log = log,
