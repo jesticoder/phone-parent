@@ -9,7 +9,7 @@ import com.anthropic.models.messages.MessageCreateParams
 import com.anthropic.models.messages.OutputConfig
 import com.anthropic.models.messages.StopReason
 import com.fasterxml.jackson.databind.ObjectMapper
-import com.phoneparent.agent.ApiKeyStore
+import com.phoneparent.agent.AgentEndpoints
 import com.phoneparent.agent.MessagesClientFactory
 import java.util.Base64
 
@@ -23,12 +23,14 @@ class VisionRequest(
 )
 
 /**
- * The vision half of the hybrid monitor: asks Claude Haiku 4.5 whether one downscaled screenshot
+ * The vision half of the hybrid monitor: asks the vision model (Claude Haiku 4.5 by default; the
+ * owner can set another, see [com.phoneparent.agent.AgentSettings]) whether one downscaled screenshot
  * of a granted app in passive dwell matches the user's goals and the grant's stated purpose. Only
  * reached for sustained passive dwell, at most once per [MonitorConfig.visionCadence] per app.
  *
- * Reuses the negotiation agent's [MessagesClientFactory] and [ApiKeyStore] — there is no second key
- * path. The image leaves the phone only inside this one request and is never written anywhere;
+ * Reuses the negotiation agent's [MessagesClientFactory] and [AgentEndpoints] — same provider and
+ * key as the negotiation, no second key path. A model that can't do structured output simply
+ * answers unreadably, which is unsure. The image leaves the phone only inside this one request and is never written anywhere;
  * what comes back and is kept is a verdict and a coarse activity label (the schema allows nothing
  * else), never a description of the screen.
  *
@@ -38,24 +40,26 @@ class VisionRequest(
  */
 class VisionJudge(
     private val clientFactory: MessagesClientFactory,
-    private val apiKeys: ApiKeyStore,
+    private val endpoints: AgentEndpoints,
     private val onError: (String, Throwable?) -> Unit = { _, _ -> }
 ) {
     private val json = ObjectMapper()
 
     fun judge(request: VisionRequest): VisionResult {
-        val apiKey = apiKeys.get() ?: run {
-            onError("No Claude API key set; skipping the vision check", null)
+        val endpoint = endpoints.current()
+        val apiKey = endpoint.apiKey ?: run {
+            onError("No ${endpoint.provider.keyLabel} set; skipping the vision check", null)
             return UNSURE
         }
+        val model = endpoint.settings.resolvedVisionModel
         return try {
-            val response = clientFactory.forKey(apiKey).create(params(request))
+            val response = clientFactory.forKey(endpoint.provider, apiKey).create(params(request, model))
             if (response.stopReason().orElse(null) != StopReason.END_TURN) return UNSURE
             val text = response.content().mapNotNull { it.text().orElse(null)?.text() }.joinToString("")
             parse(text)
         } catch (e: Exception) {
             // AnthropicException (offline, rejected key, rate limit, 5xx) and anything unexpected alike.
-            onError("Vision check failed", e)
+            onError("Vision check failed (${endpoint.provider.displayName}, $model)", e)
             UNSURE
         }
     }
@@ -73,7 +77,7 @@ class VisionJudge(
         UNSURE
     }
 
-    private fun params(request: VisionRequest): MessageCreateParams {
+    private fun params(request: VisionRequest, model: String): MessageCreateParams {
         val image = ImageBlockParam.builder()
             .source(
                 Base64ImageSource.builder()
@@ -89,7 +93,7 @@ class VisionJudge(
             append("Does this screen match the purpose and the goals?")
         }
         return MessageCreateParams.builder()
-            .model(MonitorConfig.VISION_MODEL)
+            .model(model)
             .maxTokens(MonitorConfig.VISION_MAX_TOKENS)
             .system(SYSTEM_PROMPT)
             .addUserMessageOfBlockParams(listOf(ContentBlockParam.ofImage(image), ContentBlockParam.ofText(question)))

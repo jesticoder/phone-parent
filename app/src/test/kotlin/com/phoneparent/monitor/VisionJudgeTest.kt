@@ -2,8 +2,13 @@ package com.phoneparent.monitor
 
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
+import com.phoneparent.agent.AgentProvider
+import com.phoneparent.agent.AgentSettings
 import com.phoneparent.agent.AnthropicMessagesClientFactory
+import com.phoneparent.agent.FakeAgentSettingsStore
 import com.phoneparent.agent.FakeApiKeyStore
+import com.phoneparent.agent.fakeEndpoints
+import com.phoneparent.agent.mockBaseUrls
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
@@ -39,13 +44,16 @@ class VisionJudgeTest {
         server.shutdown()
     }
 
-    private fun judge(keys: FakeApiKeyStore = FakeApiKeyStore()) = VisionJudge(
+    private fun judge(
+        keys: FakeApiKeyStore = FakeApiKeyStore(),
+        settings: FakeAgentSettingsStore = FakeAgentSettingsStore()
+    ) = VisionJudge(
         clientFactory = AnthropicMessagesClientFactory(
-            baseUrlOverride = server.url("/").toString().trimEnd('/'),
+            baseUrlFor = mockBaseUrls(server),
             timeout = Duration.ofSeconds(5),
             maxRetries = 0
         ),
-        apiKeys = keys
+        endpoints = fakeEndpoints(settings, claudeKeys = keys)
     )
 
     private fun request() = VisionRequest(jpeg, "TikTok", "a recipe video for dinner", "Less short video.")
@@ -103,6 +111,41 @@ class VisionJudgeTest {
         assertEquals(VisionVerdict.UNSURE, judge().judge(request()).verdict)
 
         enqueue("""{"verdict":"off_goal"""", stopReason = "max_tokens")
+        assertEquals(VisionVerdict.UNSURE, judge().judge(request()).verdict)
+    }
+
+    @Test
+    fun `on OpenRouter the check goes to its endpoint with a bearer key and the OpenRouter Haiku id`() {
+        enqueue("""{"verdict":"on_goal","activity":"reading"}""")
+
+        val result = judge(settings = FakeAgentSettingsStore(AgentSettings(AgentProvider.OPENROUTER))).judge(request())
+
+        assertEquals(VisionVerdict.ON_GOAL, result.verdict)
+        val recorded = checkNotNull(server.takeRequest(1, TimeUnit.SECONDS))
+        assertEquals("/api/v1/messages", recorded.path)
+        assertEquals("Bearer or-test-key", recorded.getHeader("Authorization"))
+        assertNull(recorded.getHeader("x-api-key"))
+        assertEquals("anthropic/claude-haiku-4.5", json.readTree(recorded.body.readUtf8())["model"].asText())
+    }
+
+    @Test
+    fun `a vision model set at runtime is used on the next check`() {
+        val settings = FakeAgentSettingsStore()
+        val judge = judge(settings = settings)
+        enqueue("""{"verdict":"on_goal","activity":"reading"}""")
+        judge.judge(request())
+        assertEquals("claude-haiku-4-5", body()["model"].asText())
+
+        settings.settings = AgentSettings(AgentProvider.OPENROUTER, visionModel = "google/gemini-2.5-flash-lite")
+        enqueue("""{"verdict":"on_goal","activity":"reading"}""")
+        judge.judge(request())
+        assertEquals("google/gemini-2.5-flash-lite", body()["model"].asText())
+    }
+
+    @Test
+    fun `an unrecognised stop reason is unsure`() {
+        enqueue("""{"verdict":"off_goal","activity":"short_video"}""", stopReason = "something_new")
+
         assertEquals(VisionVerdict.UNSURE, judge().judge(request()).verdict)
     }
 

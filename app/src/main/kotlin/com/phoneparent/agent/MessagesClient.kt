@@ -11,37 +11,50 @@ fun interface MessagesClient {
     fun create(params: MessageCreateParams): Message
 }
 
-/** Builds a [MessagesClient] for an API key; the key is read per negotiation so a changed key applies at once. */
+/**
+ * Builds a [MessagesClient] for a provider and its API key; both are read per negotiation, so a
+ * changed provider or key applies at once.
+ */
 fun interface MessagesClientFactory {
-    fun forKey(apiKey: String): MessagesClient
+    fun forKey(provider: AgentProvider, apiKey: String): MessagesClient
 }
 
 /**
- * The Anthropic Java SDK over OkHttp. [baseUrlOverride] is only overridden by tests, which point it at
- * a local mock server (with a short [timeout] and no [maxRetries]).
+ * The Anthropic Java SDK over OkHttp, for either provider: Anthropic direct with `x-api-key`, or
+ * OpenRouter's Anthropic-compatible endpoint with the key as a bearer token (`authToken`), as
+ * OpenRouter requires. [baseUrlFor] is only overridden by tests, which point it at a local mock
+ * server (with a short [timeout] and no [maxRetries]).
  */
 class AnthropicMessagesClientFactory(
-    private val baseUrlOverride: String? = null,
+    private val baseUrlFor: (AgentProvider) -> String = AgentProvider::baseUrl,
     private val timeout: Duration = AgentConfig.REQUEST_TIMEOUT,
     private val maxRetries: Int = AgentConfig.MAX_RETRIES
 ) : MessagesClientFactory {
 
-    @Volatile private var cached: Pair<String, AnthropicClient>? = null
+    private data class CacheKey(val provider: AgentProvider, val baseUrl: String, val apiKey: String)
 
-    override fun forKey(apiKey: String): MessagesClient {
-        val client = cached?.takeIf { it.first == apiKey }?.second ?: synchronized(this) {
-            cached?.takeIf { it.first == apiKey }?.second ?: build(apiKey).also {
+    @Volatile private var cached: Pair<CacheKey, AnthropicClient>? = null
+
+    override fun forKey(provider: AgentProvider, apiKey: String): MessagesClient {
+        val key = CacheKey(provider, baseUrlFor(provider), apiKey)
+        val client = cached?.takeIf { it.first == key }?.second ?: synchronized(this) {
+            cached?.takeIf { it.first == key }?.second ?: build(key).also {
                 cached?.second?.close()
-                cached = apiKey to it
+                cached = key to it
             }
         }
         return MessagesClient { params -> client.messages().create(params) }
     }
 
-    private fun build(apiKey: String): AnthropicClient = AnthropicOkHttpClient.builder()
-        .apiKey(apiKey)
+    private fun build(key: CacheKey): AnthropicClient = AnthropicOkHttpClient.builder()
+        .apply {
+            when (key.provider) {
+                AgentProvider.ANTHROPIC -> apiKey(key.apiKey)
+                AgentProvider.OPENROUTER -> authToken(key.apiKey)
+            }
+        }
+        .baseUrl(key.baseUrl)
         .timeout(timeout)
         .maxRetries(maxRetries)
-        .apply { baseUrlOverride?.let { baseUrl(it) } }
         .build()
 }

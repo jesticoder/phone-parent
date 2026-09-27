@@ -5,7 +5,8 @@ import java.time.Duration
 /** Fixed parameters of the negotiation agent. */
 object AgentConfig {
     /**
-     * The model every negotiation runs on. Sonnet 5 per PLAN.md's cost analysis; Opus is kept for
+     * The default negotiation model (Anthropic direct); the owner can pick another at runtime
+     * ([AgentSettings], on the adb-only debug screen). Sonnet 5 per PLAN.md's cost analysis; Opus is kept for
      * a later weekly-review path, not this call path. Deliberately a cloud model: small local
      * models are too agreeable when the user is the adversary.
      */

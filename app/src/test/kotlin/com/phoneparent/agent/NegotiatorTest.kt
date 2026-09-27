@@ -10,6 +10,7 @@ import okhttp3.mockwebserver.SocketPolicy
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -45,7 +46,7 @@ class NegotiatorTest {
     ) = AgentHarness(
         mode = mode,
         clientFactory = AnthropicMessagesClientFactory(
-            baseUrlOverride = server.url("/").toString().trimEnd('/'),
+            baseUrlFor = mockBaseUrls(server),
             timeout = timeout,
             maxRetries = 0
         ),
@@ -317,6 +318,133 @@ class NegotiatorTest {
         assertTrue(profile.contains("Mode: commitment"))
     }
 
+    // --- provider and model settings ---
+
+    @Test
+    fun `by default the request goes to Anthropic direct with the Claude key as x-api-key`() {
+        val h = harness()
+        enqueue(text("What for?"))
+
+        h.negotiator.negotiate("open TikTok")
+
+        val recorded = checkNotNull(server.nextRequest())
+        assertEquals("/v1/messages", recorded.path)
+        assertEquals("test-key", recorded.getHeader("x-api-key"))
+        assertNull(recorded.getHeader("Authorization"))
+        assertEquals("claude-sonnet-5", body(recorded)["model"].asText())
+    }
+
+    @Test
+    fun `on OpenRouter the request goes to its endpoint with a bearer key and the OpenRouter Sonnet 5 id`() {
+        val h = harness()
+        h.settings.settings = AgentSettings(AgentProvider.OPENROUTER)
+        enqueue(text("What for?"))
+
+        val result = h.negotiator.negotiate("open TikTok")
+
+        assertEquals(NegotiationResult.Reply("What for?"), result)
+        val recorded = checkNotNull(server.nextRequest())
+        assertEquals("/api/v1/messages", recorded.path)
+        assertEquals("Bearer or-test-key", recorded.getHeader("Authorization"))
+        assertNull(recorded.getHeader("x-api-key"))
+        val body = body(recorded)
+        assertEquals("anthropic/claude-sonnet-5", body["model"].asText())
+        assertEquals("ephemeral", body["system"][0]["cache_control"]["type"].asText())
+        assertEquals(5, body["tools"].size())
+    }
+
+    @Test
+    fun `a negotiation model set at runtime is sent, and a new model starts a new conversation`() {
+        val h = harness()
+        enqueue(text("What for?"))
+        h.negotiator.negotiate("open TikTok")
+        assertEquals("claude-sonnet-5", body(server.nextRequest())["model"].asText())
+
+        h.settings.settings = AgentSettings(AgentProvider.OPENROUTER, negotiationModel = "google/gemini-2.5-flash-lite")
+        enqueue(text("No."))
+        h.negotiator.negotiate("just because")
+
+        val second = body(server.nextRequest())
+        assertEquals("google/gemini-2.5-flash-lite", second["model"].asText())
+        assertEquals("the other model's turns aren't carried over", 1, second["messages"].size())
+    }
+
+    @Test
+    fun `tools are never run from a missing or unrecognised stop reason`() {
+        for (stopReason in listOf(null, "something_new", "pause_turn")) {
+            val h = harness()
+            h.settings.settings = AgentSettings(AgentProvider.OPENROUTER, negotiationModel = "google/gemini-2.5-flash-lite")
+            enqueue(
+                toolUse("toolu_1", "grant_apps", """{"packages":["com.zhiliaoapp.musically"],"minutes":5,"reason":"x"}""", stopReason = stopReason)
+            )
+
+            val result = h.negotiator.negotiate("TikTok")
+
+            assertEquals("stop_reason=$stopReason", NegotiationResult.Failed("The agent's reply couldn't be read; try again."), result)
+            assertTrue(h.engine.activeGrantsSnapshot().isEmpty())
+            assertTrue("com.zhiliaoapp.musically" in h.suspendController.suspended)
+        }
+        assertEquals(3, server.requestCount)
+    }
+
+    @Test
+    fun `tool calls in an end_turn response are never run`() {
+        val h = harness()
+        enqueue(
+            toolUse("toolu_1", "grant_apps", """{"packages":["com.zhiliaoapp.musically"],"minutes":5,"reason":"x"}""", stopReason = "end_turn")
+        )
+
+        val result = h.negotiator.negotiate("TikTok")
+
+        assertTrue(result is NegotiationResult.Failed)
+        assertTrue(h.engine.activeGrantsSnapshot().isEmpty())
+    }
+
+    @Test
+    fun `errors name the active provider and model`() {
+        val h = harness()
+        h.settings.settings = AgentSettings(AgentProvider.OPENROUTER, negotiationModel = "google/gemini-2.5-flash-lite")
+        server.enqueue(
+            MockResponse().setResponseCode(401)
+                .setBody("""{"type":"error","error":{"type":"authentication_error","message":"No auth credentials found"}}""")
+        )
+        assertEquals(NegotiationResult.Failed("The OpenRouter API key was rejected."), h.negotiator.negotiate("need Spotify"))
+
+        server.enqueue(
+            MockResponse().setResponseCode(400)
+                .setBody("""{"type":"error","error":{"type":"invalid_request_error","message":"bad model"}}""")
+        )
+        assertEquals(
+            NegotiationResult.Failed(
+                "The OpenRouter API returned an error (400) for google/gemini-2.5-flash-lite; try again shortly."
+            ),
+            h.negotiator.negotiate("need Spotify")
+        )
+
+        h.openRouterKeys.clear()
+        assertEquals(
+            NegotiationResult.Failed("No OpenRouter API key is set, so the agent can't be asked."),
+            h.negotiator.negotiate("need Spotify")
+        )
+        assertEquals("the Claude key is never sent to OpenRouter", 2, server.requestCount)
+    }
+
+    @Test
+    fun `unset settings resolve to today's Claude models, and OpenRouter to the same models by its ids`() {
+        assertEquals(AgentSettings(), FakeAgentSettingsStore().load())
+        with(AgentSettings()) {
+            assertEquals(AgentProvider.ANTHROPIC, provider)
+            assertEquals("claude-sonnet-5", resolvedNegotiationModel)
+            assertEquals("claude-haiku-4-5", resolvedVisionModel)
+        }
+        with(AgentSettings(AgentProvider.OPENROUTER, negotiationModel = " ", visionModel = null)) {
+            assertEquals("anthropic/claude-sonnet-5", resolvedNegotiationModel)
+            assertEquals("anthropic/claude-haiku-4.5", resolvedVisionModel)
+        }
+        assertEquals("https://openrouter.ai/api", AgentProvider.OPENROUTER.baseUrl)
+        assertEquals("https://api.anthropic.com", AgentProvider.ANTHROPIC.baseUrl)
+    }
+
     // --- canned Messages API responses ---
 
     private fun enqueue(body: String) {
@@ -329,7 +457,7 @@ class NegotiatorTest {
     )
 
     /** [calls] is (id, name, input JSON) triples, flattened. */
-    private fun toolUse(vararg calls: String, stopReason: String = "tool_use"): String {
+    private fun toolUse(vararg calls: String, stopReason: String? = "tool_use"): String {
         val blocks = calls.toList().chunked(3).joinToString(",") { (id, name, input) ->
             """{"type":"tool_use","id":"$id","name":"$name","input":$input}"""
         }
@@ -338,9 +466,9 @@ class NegotiatorTest {
 
     private var messageCount = 0
 
-    private fun message(content: String, stopReason: String): String =
+    private fun message(content: String, stopReason: String?): String =
         """{"id":"msg_${messageCount++}","type":"message","role":"assistant","model":"claude-sonnet-5",
-           "content":$content,"stop_reason":"$stopReason","stop_sequence":null,
+           "content":$content,"stop_reason":${json.writeValueAsString(stopReason)},"stop_sequence":null,
            "usage":{"input_tokens":100,"output_tokens":20,"cache_creation_input_tokens":0,"cache_read_input_tokens":0}}"""
 
     private fun body(request: RecordedRequest?): JsonNode {
