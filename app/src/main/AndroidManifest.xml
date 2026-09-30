@@ -37,10 +37,16 @@
         <!-- Phase-1 debug grant screen. No LAUNCHER filter on purpose: once this app is HOME it
              would otherwise surface a tile that opens the hand-grant/revoke UI, a tap-path the
              supervised user could use to defeat the policy. Kept exported so it stays reachable
-             for development via adb shell am start -n com.phoneparent/.MainActivity. -->
+             for development via adb shell am start -n com.phoneparent/.MainActivity.
+             taskAffinity is its own (distinct from the package default, which LauncherActivity's
+             HOME task holds): without it, once the HOME task exists, am start folds MainActivity
+             straight into that same task instead of starting a new one — Home is then a no-op
+             (MainActivity already is the HOME task's top) and Back only pops back to
+             LauncherActivity within the same task. Confirmed empirically on the emulator. -->
         <activity
             android:name=".MainActivity"
-            android:exported="true" />
+            android:exported="true"
+            android:taskAffinity=":debug" />
 
         <!-- The real entry point from phase 3 on. HOME + DEFAULT makes it a HOME candidate;
              PhoneParentApplication.registerAsHomeIfOwner pins it as the persistent preferred one

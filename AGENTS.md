@@ -123,7 +123,10 @@ Shut down with `adb emu kill` when done.
   first). `MainActivity`'s phase-1 debug screen has no LAUNCHER intent filter: once this app is
   HOME, a LAUNCHER filter would surface a tile into the hand-grant/revoke UI (a supervised
   tap-path to defeat the policy). It stays `exported` and reachable only via
-  `adb shell am start -n com.phoneparent/.MainActivity`.
+  `adb shell am start -n com.phoneparent/.MainActivity`. It also carries its own
+  `taskAffinity` (distinct from the package default that `LauncherActivity`'s HOME task holds):
+  without one, `am start` folds it straight into that HOME task once it exists, and Home/Back
+  can no longer leave it (confirmed empirically on the emulator).
 - It renders a read-only, deliberately boring (no badges/chrome) grid or list over
   `PolicyEngine.accessiblePackages()` — the same
   `PolicyDecider.decide()` decision `reconcile()` applies (stored never-blocked list, which
