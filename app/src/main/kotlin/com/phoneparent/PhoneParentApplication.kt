@@ -192,7 +192,11 @@ class PhoneParentApplication : Application() {
             UserRestrictions.clear(devicePolicyManager, adminComponent)
             webBlock.lift()
         } else if (EmergencyUnlockGate.restrictionsApply(isSetUp, record)) {
-            UserRestrictions.apply(devicePolicyManager, adminComponent)
+            UserRestrictions.apply(
+                devicePolicyManager,
+                adminComponent,
+                UserRestrictions.forBuild(BuildConfig.DEBUG)
+            )
         }
         registerAsHomeIfOwner(devicePolicyManager, adminComponent)
         webBlock.activateIfConfigured(unlocked)

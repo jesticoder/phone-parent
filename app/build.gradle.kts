@@ -22,6 +22,12 @@ android {
         }
     }
 
+    // BuildConfig.DEBUG is what keeps the developer-only restriction set (UserRestrictions.forBuild)
+    // a compile-time fact of the build type rather than anything switchable at runtime.
+    buildFeatures {
+        buildConfig = true
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
