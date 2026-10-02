@@ -41,12 +41,17 @@ environment/setup facts that hold across all of them.
 - The `google_apis` x86_64 image has no `com.android.calculator2`; use a package that's
   actually present (verify with `adb shell pm list packages`) for any hard-coded debug
   target — phase 1's debug screen targets `com.google.android.deskclock` (Clock).
-- **Don't confirm the emergency code on an emulator you still need adb on**: confirming it applies
-  `DISALLOW_DEBUGGING_FEATURES`, which turns adb off for good (only a `-wipe-data` recovers it).
-  Leave it unconfirmed: the reveal then covers HOME on every resume, so drive apps with
-  `am start`/`monkey` and grant from `MainActivity`. `adb root` works on this image and lets
-  `am start` reach non-exported activities. `uiautomator dump` fails on `MainActivity` (its 1 s
-  ticker never idles), so tap by coordinates from a `screencap` there.
+- **Build emulator test APKs with `-PdevRestrictionExempt=true`** (`./gradlew assembleDebug
+  -PdevRestrictionExempt=true`): only then is `BuildConfig.DEV_RESTRICTION_EXEMPT` true, and
+  `UserRestrictions.forBuild` leaves `DISALLOW_DEBUGGING_FEATURES` (adb off for good) and
+  `DISALLOW_INSTALL_APPS` (`adb install` refused) unapplied, so after confirming the emergency code
+  adb, `adb install -r`, and `MainActivity` still work and HOME is the launcher. A plain
+  `assembleDebug` (it may go on a real phone) and every release build apply both, and then only a
+  `-wipe-data` recovers adb. The flag never clears either one if it is already set.
+- `adb root` works on this image and lets `am start` reach non-exported activities
+  (`SetupActivity`). `uiautomator dump` fails on `MainActivity` (its 1 s ticker never idles), so
+  tap by coordinates from a `screencap` there. Right after a wipe, `dpm set-device-owner` can be
+  refused for "already some accounts" for a few seconds after boot; retry once it settles.
 
 ## Emulator graphics
 
@@ -210,7 +215,7 @@ Shut down with `adb emu kill` when done.
 - **User restrictions**: `UserRestrictions` (`app/src/main/kotlin/com/phoneparent/policy/UserRestrictions.kt`)
   holds the fixed set (`DISALLOW_FACTORY_RESET`, `SAFE_BOOT`, `DEBUGGING_FEATURES`, `APPS_CONTROL`,
   `INSTALL_APPS`, `ADD_USER`, `CONFIG_DATE_TIME`, `CONFIG_VPN` — the last is WebBlock's, below) and
-  applies/clears them via `DevicePolicyManager`.
+  applies/clears them via `DevicePolicyManager`; a `-PdevRestrictionExempt=true` debug build skips two (see the emulator note above).
   `PhoneParentApplication.performDeviceOwnerStartupTasks()` — the one method both `onCreate()` and
   `BootReceiver` call, and `acknowledgeEmergencyCode()` — (re-)applies them every start once setup
   is complete and the owner has confirmed seeing the unlock code, until the code is used
