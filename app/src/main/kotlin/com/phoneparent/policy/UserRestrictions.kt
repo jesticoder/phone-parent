@@ -15,8 +15,9 @@ import android.util.Log
  * PhoneParentApplication): `addUserRestriction` no-ops if a restriction is already set, so
  * calling [apply] repeatedly is safe.
  *
- * What gets applied is [forBuild]: every restriction in a release build; a debuggable build leaves
- * [DEVELOPER_EXEMPT] out so adb and `adb install` survive confirming the emergency code.
+ * What gets applied is [forBuild]: every restriction, except that an emulator-test build (a debug
+ * build made with `-PdevRestrictionExempt=true`) leaves [DEVELOPER_EXEMPT] out so adb and
+ * `adb install` survive confirming the emergency code.
  *
  * [clear] is the emergency unlock code's other half (alongside `PolicyEngine`'s suspend bypass):
  * entering the code is meant to remove *all* restrictions per PLAN.md's verification, and this
@@ -35,7 +36,7 @@ object UserRestrictions {
     )
 
     /**
-     * What a debuggable build leaves unapplied, because each one ends emulator testing the moment
+     * What an emulator-test build leaves unapplied, because each one ends emulator testing the moment
      * the emergency code is confirmed: `DISALLOW_DEBUGGING_FEATURES` switches adb off for good
      * (only a wipe recovers it), and `DISALLOW_INSTALL_APPS` makes `adb install` of the next build
      * fail with "User restriction prevents installing" even while adb itself still works
@@ -47,15 +48,16 @@ object UserRestrictions {
     )
 
     /**
-     * The restrictions a build applies: [ALL] in a release build, [ALL] minus [DEVELOPER_EXEMPT]
-     * in a debuggable one. [debuggable] is `BuildConfig.DEBUG`, a compile-time constant of the
-     * build type — never a setting — so a release build cannot reach the narrower set.
+     * The restrictions a build applies: [ALL], or [ALL] minus [DEVELOPER_EXEMPT] when
+     * [developerExempt]. That is `BuildConfig.DEV_RESTRICTION_EXEMPT`, a compile-time constant —
+     * never a setting — that is true only in a debug build made with `-PdevRestrictionExempt=true`
+     * (see app/build.gradle.kts). A plain debug build may go on a real phone, so it keeps [ALL].
      *
      * This only leaves those restrictions unset; it never clears one already in force (say, from
      * a release build that ran on the device before). That takes [clear], i.e. the emergency
      * unlock, or a wipe.
      */
-    fun forBuild(debuggable: Boolean): Set<String> = if (debuggable) ALL - DEVELOPER_EXEMPT else ALL
+    fun forBuild(developerExempt: Boolean): Set<String> = if (developerExempt) ALL - DEVELOPER_EXEMPT else ALL
 
     fun apply(dpm: DevicePolicyManager, admin: ComponentName, restrictions: Set<String>) {
         for (restriction in restrictions) {

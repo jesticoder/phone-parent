@@ -35,7 +35,7 @@ class UserRestrictionsTest {
 
     @Test
     fun `applying the restrictions stops the user reconfiguring VPNs, so WebBlock can't be switched off`() {
-        UserRestrictions.apply(dpm, admin, UserRestrictions.forBuild(debuggable = false))
+        UserRestrictions.apply(dpm, admin, UserRestrictions.forBuild(developerExempt = false))
 
         assertTrue(userManager.hasUserRestriction(UserManager.DISALLOW_CONFIG_VPN))
         for (restriction in UserRestrictions.ALL) {
@@ -44,8 +44,8 @@ class UserRestrictionsTest {
     }
 
     @Test
-    fun `a release build applies every restriction, debugging and installing included`() {
-        val applied = UserRestrictions.forBuild(debuggable = false)
+    fun `without the developer exemption every restriction applies, debugging and installing included`() {
+        val applied = UserRestrictions.forBuild(developerExempt = false)
 
         assertEquals(UserRestrictions.ALL, applied)
         assertTrue(UserManager.DISALLOW_DEBUGGING_FEATURES in applied)
@@ -53,11 +53,11 @@ class UserRestrictionsTest {
     }
 
     @Test
-    fun `a debuggable build leaves out only what would end adb and adb install`() {
+    fun `the developer exemption leaves out only what would end adb and adb install`() {
         val developerExempt = setOf(UserManager.DISALLOW_DEBUGGING_FEATURES, UserManager.DISALLOW_INSTALL_APPS)
-        assertEquals(UserRestrictions.ALL - developerExempt, UserRestrictions.forBuild(debuggable = true))
+        assertEquals(UserRestrictions.ALL - developerExempt, UserRestrictions.forBuild(developerExempt = true))
 
-        UserRestrictions.apply(dpm, admin, UserRestrictions.forBuild(debuggable = true))
+        UserRestrictions.apply(dpm, admin, UserRestrictions.forBuild(developerExempt = true))
 
         for (restriction in developerExempt) {
             assertFalse(restriction, userManager.hasUserRestriction(restriction))
@@ -68,10 +68,10 @@ class UserRestrictionsTest {
     }
 
     @Test
-    fun `a debuggable build does not lift exempt restrictions that are already in force`() {
-        UserRestrictions.apply(dpm, admin, UserRestrictions.forBuild(debuggable = false))
+    fun `the developer exemption does not lift exempt restrictions that are already in force`() {
+        UserRestrictions.apply(dpm, admin, UserRestrictions.forBuild(developerExempt = false))
 
-        UserRestrictions.apply(dpm, admin, UserRestrictions.forBuild(debuggable = true))
+        UserRestrictions.apply(dpm, admin, UserRestrictions.forBuild(developerExempt = true))
 
         assertTrue(userManager.hasUserRestriction(UserManager.DISALLOW_DEBUGGING_FEATURES))
         assertTrue(userManager.hasUserRestriction(UserManager.DISALLOW_INSTALL_APPS))
@@ -79,7 +79,7 @@ class UserRestrictionsTest {
 
     @Test
     fun `the emergency unlock's clear lifts every restriction, the VPN one included`() {
-        UserRestrictions.apply(dpm, admin, UserRestrictions.forBuild(debuggable = false))
+        UserRestrictions.apply(dpm, admin, UserRestrictions.forBuild(developerExempt = false))
 
         UserRestrictions.clear(dpm, admin)
 

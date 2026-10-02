@@ -195,7 +195,7 @@ class PhoneParentApplication : Application() {
             UserRestrictions.apply(
                 devicePolicyManager,
                 adminComponent,
-                UserRestrictions.forBuild(BuildConfig.DEBUG)
+                UserRestrictions.forBuild(BuildConfig.DEV_RESTRICTION_EXEMPT)
             )
         }
         registerAsHomeIfOwner(devicePolicyManager, adminComponent)

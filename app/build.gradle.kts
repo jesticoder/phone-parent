@@ -16,14 +16,22 @@ android {
         versionName = "0.1"
     }
 
+    // DEV_RESTRICTION_EXEMPT (UserRestrictions.forBuild) is a compile-time fact of the build, never
+    // anything switchable at runtime: true only for a debug build made with
+    // `-PdevRestrictionExempt=true` (emulator testing). A plain assembleDebug — which may go on a
+    // real phone — and every release build keep the full restriction set.
+    val devRestrictionExempt = providers.gradleProperty("devRestrictionExempt").orNull == "true"
+
     buildTypes {
+        debug {
+            buildConfigField("boolean", "DEV_RESTRICTION_EXEMPT", devRestrictionExempt.toString())
+        }
         release {
             isMinifyEnabled = false
+            buildConfigField("boolean", "DEV_RESTRICTION_EXEMPT", "false")
         }
     }
 
-    // BuildConfig.DEBUG is what keeps the developer-only restriction set (UserRestrictions.forBuild)
-    // a compile-time fact of the build type rather than anything switchable at runtime.
     buildFeatures {
         buildConfig = true
     }
