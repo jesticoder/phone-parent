@@ -20,6 +20,7 @@ import com.anthropic.models.messages.ToolUseBlock
 import com.fasterxml.jackson.core.type.TypeReference
 import com.phoneparent.agent.AgentConfig
 import com.phoneparent.agent.AgentEndpoints
+import com.phoneparent.agent.AgentProvider
 import com.phoneparent.agent.MessagesClient
 import com.phoneparent.agent.MessagesClientFactory
 import com.phoneparent.policy.OperatingMode
@@ -68,7 +69,8 @@ data class AppCatalog(val installed: Map<String, String>, val alreadyListed: Set
  * the review step, which the user ticks or ignores.
  *
  * Runs on the same provider, key, and negotiation model as the negotiator ([AgentEndpoints], read
- * per message); the conversation carries over if those change mid-chat. Nothing about the phone's
+ * per message); the conversation carries over if those change mid-chat, minus the previous
+ * model's thinking blocks, whose signatures only that model accepts. Nothing about the phone's
  * installed apps goes to the provider: the agent names apps in words, and [catalog] matches them
  * locally. Blocking; call it off the main thread.
  */
@@ -79,6 +81,7 @@ class OnboardingAgent(
     private val onError: (String, Throwable) -> Unit = { _, _ -> }
 ) {
     private val session = mutableListOf<MessageParam>()
+    private var sessionModel: Pair<AgentProvider, String>? = null
     private var userTurns = 0
     private var lastDraftText: String? = null
 
@@ -103,6 +106,12 @@ class OnboardingAgent(
             return OnboardingReply.Failed("This chat has run long. Edit the draft by hand, or confirm it as it is.")
         }
         userTurns++
+        if (sessionModel != null && sessionModel != provider to model) {
+            val kept = session.mapNotNull(::withoutThinking)
+            session.clear()
+            session += kept
+        }
+        sessionModel = provider to model
 
         val edited = currentDocument?.trim()?.takeIf { it.isNotEmpty() && it != lastDraftText?.trim() }
         val message = if (edited != null) {
@@ -135,6 +144,13 @@ class OnboardingAgent(
             is OnboardingReply.Failed -> while (session.size > turnStart) session.removeAt(session.size - 1)
         }
         return result
+    }
+
+    private fun withoutThinking(message: MessageParam): MessageParam? {
+        val blocks = message.content().blockParams().orElse(null) ?: return message
+        val kept = blocks.filterNot { it.isThinking() || it.isRedactedThinking() }
+        if (kept.isEmpty()) return null
+        return message.toBuilder().content(MessageParam.Content.ofBlockParams(kept)).build()
     }
 
     private fun fail(e: Exception, message: String): OnboardingReply.Failed {

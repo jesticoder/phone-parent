@@ -139,19 +139,50 @@ class OnboardingAgentTest {
     }
 
     @Test
-    fun `switching provider mid-chat keeps the conversation`() {
-        enqueue(text("Why evenings?"))
+    fun `switching provider mid-chat keeps the conversation without the old model's thinking`() {
+        enqueue(
+            message(
+                """[{"type":"thinking","thinking":"They mean evenings.","signature":"sig_1"},
+                    {"type":"redacted_thinking","data":"opaque"},
+                    {"type":"text","text":"Why evenings?"}]""",
+                "end_turn"
+            )
+        )
         enqueue(text("Got it."))
+        enqueue(text("Noted."))
 
         agent.send("I scroll every evening")
         settings.settings = AgentSettings(provider = AgentProvider.OPENROUTER)
         agent.send("I want to read instead")
+        agent.send("And sleep earlier")
 
         server.nextRequest()
-        val messages = body(server.nextRequest())["messages"]
-        assertEquals(3, messages.size())
-        assertEquals("I scroll every evening", messages[0]["content"].asText())
-        assertEquals("I want to read instead", messages[2]["content"].asText())
+        val afterSwitch = body(server.nextRequest())["messages"]
+        assertEquals(3, afterSwitch.size())
+        assertEquals("I scroll every evening", afterSwitch[0]["content"].asText())
+        assertEquals(listOf("text"), afterSwitch[1]["content"].map { it["type"].asText() })
+        assertEquals("Why evenings?", afterSwitch[1]["content"][0]["text"].asText())
+        assertEquals("I want to read instead", afterSwitch[2]["content"].asText())
+        assertEquals(5, body(server.nextRequest())["messages"].size())
+    }
+
+    @Test
+    fun `the same model keeps its own thinking blocks`() {
+        enqueue(
+            message(
+                """[{"type":"thinking","thinking":"They mean evenings.","signature":"sig_1"},
+                    {"type":"text","text":"Why evenings?"}]""",
+                "end_turn"
+            )
+        )
+        enqueue(text("Got it."))
+
+        agent.send("I scroll every evening")
+        agent.send("I want to read instead")
+
+        server.nextRequest()
+        val history = body(server.nextRequest())["messages"]
+        assertEquals(listOf("thinking", "text"), history[1]["content"].map { it["type"].asText() })
     }
 
     @Test
