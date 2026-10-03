@@ -498,7 +498,7 @@ class OnboardingActivity : AppCompatActivity() {
 
         val llSuggestions = view.findViewById<LinearLayout>(R.id.llSuggestions)
         view.findViewById<View>(R.id.llSuggestionsSection).visibility =
-            if (state.suggestions.isEmpty()) View.GONE else View.VISIBLE
+            if (state.suggestions.isEmpty() && state.unmatchedSuggestions.isEmpty()) View.GONE else View.VISIBLE
         for (suggestion in state.suggestions) {
             llSuggestions.addView(checkBox(
                 text = "${labeler.label(suggestion.packageName)}: ${suggestion.reason}",
@@ -510,6 +510,10 @@ class OnboardingActivity : AppCompatActivity() {
                     acceptedSuggestions = if (checked) accepted + suggestion.packageName else accepted - suggestion.packageName
                 )
             })
+        }
+
+        for (name in state.unmatchedSuggestions) {
+            llSuggestions.addView(TextView(this).apply { text = getString(R.string.onboarding_review_suggestion_unmatched, name) })
         }
 
         val etExtra = view.findViewById<EditText>(R.id.etExtraPackages)

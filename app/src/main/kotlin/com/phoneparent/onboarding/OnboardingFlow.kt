@@ -26,6 +26,8 @@ data class OnboardingState(
     val keptPrefill: Set<String> = emptySet(),
     /** The latest draft's never-blocked suggestions, shown unticked. */
     val suggestions: List<AppSuggestion> = emptyList(),
+    /** App names from the latest draft that matched no single installed app; shown as unmatched, never added. */
+    val unmatchedSuggestions: List<String> = emptyList(),
     /** Suggested packages the user ticked. Never pre-filled: only the user's tick adds one. */
     val acceptedSuggestions: Set<String> = emptySet(),
     /** Packages the user typed in. */

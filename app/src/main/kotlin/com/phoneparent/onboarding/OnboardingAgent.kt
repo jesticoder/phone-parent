@@ -20,7 +20,6 @@ import com.anthropic.models.messages.ToolUseBlock
 import com.fasterxml.jackson.core.type.TypeReference
 import com.phoneparent.agent.AgentConfig
 import com.phoneparent.agent.AgentEndpoints
-import com.phoneparent.agent.AgentProvider
 import com.phoneparent.agent.MessagesClient
 import com.phoneparent.agent.MessagesClientFactory
 import com.phoneparent.policy.OperatingMode
@@ -28,10 +27,15 @@ import com.phoneparent.policy.OperatingMode
 /** An app the onboarding agent suggests for the never-blocked list; the user still has to tick it. */
 data class AppSuggestion(val packageName: String, val reason: String)
 
-/** What one `draft_goals` call produced: the document plus the agent's non-binding setup suggestions. */
+/**
+ * What one `draft_goals` call produced: the document plus the agent's non-binding setup suggestions.
+ * [suggestions] are the app names the agent gave that matched exactly one installed app on the
+ * phone; [unmatchedApps] are the names that didn't, shown to the user as such and never guessed.
+ */
 data class GoalsDraft(
     val document: GoalsDocument,
     val suggestions: List<AppSuggestion>,
+    val unmatchedApps: List<String>,
     val suggestedMode: OperatingMode?,
     val modeReason: String?
 ) {
@@ -48,8 +52,9 @@ sealed class OnboardingReply {
 }
 
 /**
- * The apps the onboarding agent may talk about: every launchable package with its label, and the
- * ones setup already lists (prefilled defaults and pinned entries), which it needn't suggest.
+ * The phone's launchable packages with their labels, and the ones setup already lists (prefilled
+ * defaults and pinned entries). Used only on the phone, to match the app names the agent suggests;
+ * never sent to the provider.
  */
 data class AppCatalog(val installed: Map<String, String>, val alreadyListed: Set<String>)
 
@@ -63,7 +68,9 @@ data class AppCatalog(val installed: Map<String, String>, val alreadyListed: Set
  * the review step, which the user ticks or ignores.
  *
  * Runs on the same provider, key, and negotiation model as the negotiator ([AgentEndpoints], read
- * per message). Blocking; call it off the main thread.
+ * per message); the conversation carries over if those change mid-chat. Nothing about the phone's
+ * installed apps goes to the provider: the agent names apps in words, and [catalog] matches them
+ * locally. Blocking; call it off the main thread.
  */
 class OnboardingAgent(
     private val clientFactory: MessagesClientFactory,
@@ -72,21 +79,11 @@ class OnboardingAgent(
     private val onError: (String, Throwable) -> Unit = { _, _ -> }
 ) {
     private val session = mutableListOf<MessageParam>()
-    private var sessionModel: Pair<AgentProvider, String>? = null
     private var userTurns = 0
-    private var systemPrompt: String? = null
     private var lastDraftText: String? = null
 
     /** Whether a key is set for the current provider, i.e. whether the chat can run at all. */
     fun available(): Boolean = endpoints.current().apiKey != null
-
-    @Synchronized
-    fun reset() {
-        session.clear()
-        sessionModel = null
-        userTurns = 0
-        lastDraftText = null
-    }
 
     /**
      * Sends one user message. [currentDocument] is the draft as it stands in the editor: when the
@@ -102,11 +99,9 @@ class OnboardingAgent(
         val model = endpoint.settings.resolvedNegotiationModel
         val apiKey = endpoint.apiKey
             ?: return OnboardingReply.Failed("No ${provider.keyLabel} is set; write your goals by hand instead.")
-        if (sessionModel != provider to model) reset()
         if (userTurns >= MAX_USER_TURNS) {
             return OnboardingReply.Failed("This chat has run long. Edit the draft by hand, or confirm it as it is.")
         }
-        sessionModel = provider to model
         userTurns++
 
         val edited = currentDocument?.trim()?.takeIf { it.isNotEmpty() && it != lastDraftText?.trim() }
@@ -149,11 +144,10 @@ class OnboardingAgent(
 
     private fun runLoop(client: MessagesClient, model: String, text: String): OnboardingReply {
         session += MessageParam.builder().role(MessageParam.Role.USER).content(text).build()
-        val system = systemPrompt ?: buildSystemPrompt(catalog()).also { systemPrompt = it }
         var draft: GoalsDraft? = null
 
         repeat(MAX_TOOL_ROUNDS) {
-            val response = client.create(request(system, model))
+            val response = client.create(request(model))
             val toolUses = response.content().mapNotNull { it.toolUse().orElse(null) }
             when (response.stopReason().orElse(null)) {
                 StopReason.TOOL_USE -> {
@@ -178,11 +172,11 @@ class OnboardingAgent(
         return OnboardingReply.Failed("The AI took too many steps without answering; try again.")
     }
 
-    private fun request(system: String, model: String): MessageCreateParams = MessageCreateParams.builder()
+    private fun request(model: String): MessageCreateParams = MessageCreateParams.builder()
         .model(model)
         .maxTokens(AgentConfig.MAX_TOKENS)
         .systemOfTextBlockParams(
-            listOf(TextBlockParam.builder().text(system).cacheControl(CacheControlEphemeral.builder().build()).build())
+            listOf(TextBlockParam.builder().text(SYSTEM_PROMPT).cacheControl(CacheControlEphemeral.builder().build()).build())
         )
         .tools(listOf(ToolUnion.ofTool(DRAFT_TOOL)))
         .messages(session.toList())
@@ -247,13 +241,15 @@ class OnboardingAgent(
                 timesOfDay = input.textList("times_of_day")
             )
 
-            val ignored = mutableListOf<String>()
+            val unmatched = mutableListOf<String>()
             val suggestions = input.objectList("never_blocked_suggestions").mapNotNull {
-                val pkg = it.text("package")
+                val name = it.text("app")
+                val reason = it.text("reason")
+                val matches = catalog.installed.filterValues { label -> label.trim().equals(name, ignoreCase = true) }.keys
                 when {
-                    pkg in catalog.alreadyListed -> null
-                    pkg !in catalog.installed -> null.also { ignored += pkg }
-                    else -> AppSuggestion(pkg, it.text("reason"))
+                    matches.any { pkg -> pkg in catalog.alreadyListed } -> null
+                    matches.size != 1 -> null.also { unmatched += name }
+                    else -> AppSuggestion(matches.single(), reason)
                 }
             }.distinctBy { it.packageName }
 
@@ -268,12 +264,11 @@ class OnboardingAgent(
             val summary = buildString {
                 append("The draft is now shown to the user, who can edit it, ask you to change it, or confirm it. ")
                 append("Tell them so in a sentence; don't repeat the document.")
-                if (suggestions.isNotEmpty()) {
-                    append(" Your never-blocked suggestions are shown unticked on the app list for the user to decide.")
+                if (suggestions.isNotEmpty() || unmatched.isNotEmpty()) {
+                    append(" Your never-blocked suggestions are matched to the apps on the phone and shown unticked for the user to decide.")
                 }
-                if (ignored.isNotEmpty()) append(" Ignored, not installed: ${ignored.joinToString(", ")}.")
             }
-            return ParsedDraft(GoalsDraft(document, suggestions, mode, modeReason), summary)
+            return ParsedDraft(GoalsDraft(document, suggestions, unmatched.distinct(), mode, modeReason), summary)
         }
 
         private fun Map<String, Any?>.text(key: String): String {
@@ -300,8 +295,7 @@ class OnboardingAgent(
             }
         }
 
-        internal fun buildSystemPrompt(catalog: AppCatalog): String = buildString {
-            append(
+        internal val SYSTEM_PROMPT: String =
                 """
                 You are Phone Parent's setup guide. The user has just installed Phone Parent on their own phone: a self-control app that blocks every app except a short never-blocked list. Later, another AI (the gatekeeper) decides each time they ask to open a blocked app, often in a weak moment, and a monitor checks granted apps against their goals. Your job now is to help the user write the goals document the gatekeeper and the monitor will steer by.
 
@@ -317,18 +311,12 @@ class OnboardingAgent(
 
                 After drafting, the user may edit the draft themselves or ask you for changes. To change it, call draft_goals again with the whole revised document. If they say they edited it, start from their edited text.
 
-                Never-blocked list: apps that are always open with no asking. Phone, Settings, and Phone Parent are already on it for good, and the defaults listed below are offered to the user anyway. Suggest an app for it (never_blocked_suggestions) only when the user needs it to work at any moment without asking, such as banking, an authenticator, or transit tickets. Be sparing: the gatekeeper can't protect them from an always-open app, so never suggest feeds, video, games, browsers, or social apps. Use package names exactly as listed below. These are only suggestions; the user ticks each one or not.
+                Never-blocked list: apps that are always open with no asking. Phone, Settings, and Phone Parent are already on it for good, and the phone's default messaging, camera, and maps apps are offered to the user anyway. Suggest an app for it (never_blocked_suggestions) only when the user needs it to work at any moment without asking, such as banking, an authenticator, or transit tickets. Be sparing: the gatekeeper can't protect them from an always-open app, so never suggest feeds, video, games, browsers, or social apps. You don't know which apps are installed: name an app by the name the user used for it, or by its well-known name, and the phone matches it to its installed apps. These are only suggestions; the user ticks each one or not.
 
                 Mode (suggested_mode, optional): "commitment" keeps the setup fixed and has the gatekeeper grant only specific, time-bound needs without using this document; "flexible" has the gatekeeper steer by this document and lets the monitor nudge and re-block a granted app that drifts from its purpose. Suggest one only if the conversation makes it clear, with a one-line mode_reason.
 
                 Reply in one to three short sentences of plain text, no markdown. You can't change any setting, grant, or block anything; if asked, say that setup's next steps cover it.
                 """.trimIndent()
-            )
-            append("\n\nAlready on the never-blocked list or offered as defaults (label = package):\n")
-            catalog.alreadyListed.sorted().forEach { append("- ${catalog.installed[it] ?: it} = $it\n") }
-            append("\nInstalled apps (label = package):\n")
-            catalog.installed.entries.sortedBy { it.value.lowercase() }.forEach { (pkg, label) -> append("- $label = $pkg\n") }
-        }.trimEnd()
 
         private val DRAFT_TOOL: Tool = Tool.builder()
             .name(DRAFT_GOALS)
@@ -357,8 +345,8 @@ class OnboardingAgent(
                                 "never_blocked_suggestions",
                                 JsonValue.from(
                                     objectArray(
-                                        "Optional: installed apps that must always be open; the user decides.",
-                                        mapOf("package" to "Package name exactly as listed.", "reason" to "Why it must always work, in a few words.")
+                                        "Optional: apps that must always be open; the user decides.",
+                                        mapOf("app" to "App name, as the user called it or as it is widely known.", "reason" to "Why it must always work, in a few words.")
                                     )
                                 )
                             )

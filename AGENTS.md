@@ -161,7 +161,9 @@ Shut down with `adb emu kill` when done.
   its only tool is `draft_goals` (no policy tools). It produces a `GoalsDocument` (markdown sections:
   goals, why, apps + purpose, hard limits, times of day) stored verbatim in `PolicySetup.goals` only
   when the user confirms; `ContextBuilder`/`VisionJudge` read that text. Its never-blocked/mode
-  suggestions are shown unticked/unselected; only the user's tick adds an app. No key -> hand-written
+  suggestions are shown unticked/unselected; only the user's tick adds an app. It names apps in words
+  (no installed-app list is ever sent); the phone matches names to one installed label locally, and
+  shows the rest as unmatched. No key -> hand-written
   `GoalsDocument.TEMPLATE`.
 - Runs once: `LauncherActivity` opens it while not set up; its LAUNCHER `activity-alias`
   (`.OnboardingEntry`, so a fresh install is openable before provisioning) is disabled once setup is

@@ -78,8 +78,10 @@ class OnboardingAgentTest {
         assertEquals(listOf("draft_goals"), body["tools"].map { it["name"].asText() })
         val system = body["system"][0]
         assertEquals("ephemeral", system["cache_control"]["type"].asText())
-        assertTrue(system["text"].asText().contains("My Bank = com.example.bank"))
         assertTrue(system["text"].asText().contains(OnboardingAgent.OPENING))
+        val sent = body.toString()
+        catalog.installed.keys.forEach { assertFalse("$it leaked", sent.contains(it)) }
+        assertFalse(sent.contains("My Bank"))
     }
 
     @Test
@@ -90,7 +92,7 @@ class OnboardingAgentTest {
                 """{"goals":["At most an hour a day outside calls and maps"],"why":"I want my evenings for reading.",
                    "allowed_apps":[{"app":"Spotify","purpose":"music while running"}],
                    "hard_limits":["No TikTok"],"times_of_day":["After 22:00 only music"],
-                   "never_blocked_suggestions":[{"package":"com.example.bank","reason":"banking"}],
+                   "never_blocked_suggestions":[{"app":"my bank","reason":"banking"}],
                    "suggested_mode":"flexible","mode_reason":"You want help steering, not a fixed list."}"""
             )
         )
@@ -115,23 +117,41 @@ class OnboardingAgentTest {
     }
 
     @Test
-    fun `suggestions outside the installed apps are ignored and reported, already-listed ones dropped`() {
-        enqueue(
-            toolUse(
-                "toolu_1",
-                """{"goals":["Less scrolling"],"why":"","allowed_apps":[],"hard_limits":[],"times_of_day":[],
-                   "never_blocked_suggestions":[{"package":"com.example.dialer","reason":"calls"},
-                                                {"package":"com.not.installed","reason":"made up"}]}"""
-            )
+    fun `suggested names are matched locally, unmatched or ambiguous ones kept as unmatched, listed ones dropped`() {
+        val withTwin = catalog.copy(installed = catalog.installed + ("com.other.bank" to "Other Bank") + ("com.second.bank" to "Other Bank"))
+        val parsed = OnboardingAgent.parseDraft(
+            mapOf(
+                "goals" to listOf("Less scrolling"),
+                "why" to "",
+                "never_blocked_suggestions" to listOf(
+                    mapOf("app" to "Phone", "reason" to "calls"),
+                    mapOf("app" to "My Bank", "reason" to "banking"),
+                    mapOf("app" to "Other Bank", "reason" to "savings"),
+                    mapOf("app" to "Authenticator", "reason" to "2FA")
+                )
+            ),
+            withTwin
         )
-        enqueue(text("Done."))
 
-        val draft = (agent.send("write it") as OnboardingReply.Reply).draft!!
+        assertEquals(listOf(AppSuggestion("com.example.bank", "banking")), parsed.draft.suggestions)
+        assertEquals(listOf("Other Bank", "Authenticator"), parsed.draft.unmatchedApps)
+        assertFalse(parsed.summary.contains("Authenticator"))
+    }
 
-        assertTrue(draft.suggestions.isEmpty())
+    @Test
+    fun `switching provider mid-chat keeps the conversation`() {
+        enqueue(text("Why evenings?"))
+        enqueue(text("Got it."))
+
+        agent.send("I scroll every evening")
+        settings.settings = AgentSettings(provider = AgentProvider.OPENROUTER)
+        agent.send("I want to read instead")
+
         server.nextRequest()
-        val result = body(server.nextRequest())["messages"][2]["content"][0]["content"]
-        assertTrue(result.toString().contains("Ignored, not installed: com.not.installed"))
+        val messages = body(server.nextRequest())["messages"]
+        assertEquals(3, messages.size())
+        assertEquals("I scroll every evening", messages[0]["content"].asText())
+        assertEquals("I want to read instead", messages[2]["content"].asText())
     }
 
     @Test
@@ -227,6 +247,7 @@ class OnboardingAgentTest {
         val draft = GoalsDraft(
             GoalsDocument(listOf("Less scrolling"), "", emptyList(), emptyList(), emptyList()),
             listOf(AppSuggestion("com.example.bank", "banking")),
+            listOf("Authenticator"),
             suggestedMode = null,
             modeReason = null
         )
@@ -235,6 +256,7 @@ class OnboardingAgentTest {
 
         assertNull(session.state.confirmedGoals)
         assertEquals(setOf("com.example.bank"), session.state.acceptedSuggestions)
+        assertEquals(listOf("Authenticator"), session.state.unmatchedSuggestions)
         assertEquals(draft.text, session.draftText)
         assertTrue(session.showingDraft)
     }

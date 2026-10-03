@@ -41,6 +41,7 @@ class OnboardingSession(val agent: OnboardingAgent) {
                     state = state.copy(
                         confirmedGoals = null,
                         suggestions = draft.suggestions,
+                        unmatchedSuggestions = draft.unmatchedApps,
                         acceptedSuggestions = state.acceptedSuggestions intersect draft.suggestions.map { it.packageName }.toSet(),
                         suggestedMode = draft.suggestedMode,
                         modeReason = draft.modeReason

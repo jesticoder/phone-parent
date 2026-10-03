@@ -124,6 +124,7 @@
     <string name="onboarding_review_pinned">%1$s (pinned)</string>
     <string name="onboarding_review_suggestions_heading">Suggested by the AI</string>
     <string name="onboarding_review_suggestions_body">From your chat. Nothing is added unless you tick it.</string>
+    <string name="onboarding_review_suggestion_unmatched">%1$s: not found on this phone, so not offered. Type its package name below if you need it.</string>
     <string name="onboarding_review_extra_hint">Other package names, comma-separated (e.g. banking, 2FA)</string>
     <string name="onboarding_review_mode_heading">Mode</string>
     <string name="onboarding_mode_commitment">Commitment: strict, short grants only for specific needs; your goals aren\'t used</string>
