@@ -513,7 +513,10 @@ class OnboardingActivity : AppCompatActivity() {
         }
 
         for (name in state.unmatchedSuggestions) {
-            llSuggestions.addView(TextView(this).apply { text = getString(R.string.onboarding_review_suggestion_unmatched, name) })
+            llSuggestions.addView(TextView(this).apply {
+                text = getString(R.string.onboarding_review_suggestion_unmatched, name)
+                setTextColor(ContextCompat.getColor(context, R.color.pp_text_secondary))
+            })
         }
 
         val etExtra = view.findViewById<EditText>(R.id.etExtraPackages)
