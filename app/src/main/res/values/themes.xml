@@ -2,11 +2,21 @@
 <resources>
     <style name="Theme.PhoneParent" parent="Theme.MaterialComponents.DayNight.NoActionBar" />
 
+    <!-- Onboarding text styles; colors and sizes come from colors.xml / dimens.xml. -->
+    <style name="OnboardingTitle">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:textColor">@color/pp_text_primary</item>
+        <item name="android:textSize">@dimen/pp_text_title</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:layout_marginBottom">@dimen/pp_gap</item>
+    </style>
+
     <style name="OnboardingHeading">
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">wrap_content</item>
-        <item name="android:textColor">#EEEEEE</item>
-        <item name="android:textSize">16sp</item>
+        <item name="android:textColor">@color/pp_text_primary</item>
+        <item name="android:textSize">@dimen/pp_text_heading</item>
         <item name="android:textStyle">bold</item>
         <item name="android:layout_marginBottom">4dp</item>
     </style>
@@ -14,8 +24,37 @@
     <style name="OnboardingBody">
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">wrap_content</item>
-        <item name="android:textColor">#AAAAAA</item>
-        <item name="android:textSize">14sp</item>
+        <item name="android:textColor">@color/pp_text_secondary</item>
+        <item name="android:textSize">@dimen/pp_text_body</item>
         <item name="android:layout_marginBottom">16dp</item>
+    </style>
+
+    <style name="OnboardingStatus" parent="OnboardingBody">
+        <item name="android:textColor">@color/pp_text_primary</item>
+        <item name="android:layout_marginBottom">@dimen/pp_gap</item>
+    </style>
+
+    <style name="OnboardingCode" parent="OnboardingBody">
+        <item name="android:textColor">@color/pp_text_primary</item>
+        <item name="android:fontFamily">monospace</item>
+        <item name="android:textIsSelectable">true</item>
+        <item name="android:background">@color/pp_surface</item>
+        <item name="android:padding">@dimen/pp_gap</item>
+    </style>
+
+    <style name="OnboardingInput">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:textColor">@color/pp_text_primary</item>
+        <item name="android:textColorHint">@color/pp_text_muted</item>
+        <item name="android:textSize">@dimen/pp_text_body</item>
+        <item name="android:importantForAutofill">no</item>
+    </style>
+
+    <style name="OnboardingChoice">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:textColor">@color/pp_text_primary</item>
+        <item name="android:textSize">@dimen/pp_text_body</item>
     </style>
 </resources>

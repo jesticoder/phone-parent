@@ -37,8 +37,9 @@ data class NeverBlockedEntry(
  */
 data class PolicySetup(
     val mode: OperatingMode,
-    /** The user's stated goals/mindset, captured for [OperatingMode.FLEXIBLE]; null in
-     *  [OperatingMode.COMMITMENT]. */
+    /** The user's goals for [OperatingMode.FLEXIBLE], as the plain-text goals document they
+     *  confirmed in onboarding (see `com.phoneparent.onboarding.GoalsDocument`; older setups hold
+     *  free text); null in [OperatingMode.COMMITMENT]. */
     val goals: String?,
     val entries: Set<NeverBlockedEntry>,
     val completedAt: Instant

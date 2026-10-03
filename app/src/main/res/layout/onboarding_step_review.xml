@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
+
+        <TextView
+            style="@style/OnboardingHeading"
+            android:text="@string/onboarding_review_apps_heading" />
+
+        <TextView
+            style="@style/OnboardingBody"
+            android:text="@string/onboarding_review_apps_body" />
+
+        <LinearLayout
+            android:id="@+id/llNeverBlocked"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:layout_marginBottom="@dimen/pp_gap" />
+
+        <LinearLayout
+            android:id="@+id/llSuggestionsSection"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <TextView
+                style="@style/OnboardingHeading"
+                android:text="@string/onboarding_review_suggestions_heading" />
+
+            <TextView
+                style="@style/OnboardingBody"
+                android:text="@string/onboarding_review_suggestions_body" />
+
+            <LinearLayout
+                android:id="@+id/llSuggestions"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:layout_marginBottom="@dimen/pp_gap" />
+        </LinearLayout>
+
+        <EditText
+            android:id="@+id/etExtraPackages"
+            style="@style/OnboardingInput"
+            android:inputType="textMultiLine|textNoSuggestions"
+            android:hint="@string/onboarding_review_extra_hint"
+            android:layout_marginBottom="@dimen/pp_screen_padding" />
+
+        <TextView
+            style="@style/OnboardingHeading"
+            android:text="@string/onboarding_review_mode_heading" />
+
+        <RadioGroup
+            android:id="@+id/rgMode"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="@dimen/pp_gap_small">
+
+            <RadioButton
+                android:id="@+id/rbCommitment"
+                style="@style/OnboardingChoice"
+                android:text="@string/onboarding_mode_commitment" />
+
+            <RadioButton
+                android:id="@+id/rbFlexible"
+                style="@style/OnboardingChoice"
+                android:text="@string/onboarding_mode_flexible" />
+        </RadioGroup>
+
+        <TextView
+            android:id="@+id/tvModeSuggestion"
+            style="@style/OnboardingBody"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/tvModeNote"
+            style="@style/OnboardingBody"
+            android:visibility="gone" />
+    </LinearLayout>
+</ScrollView>

@@ -30,7 +30,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * Debug screen: proves Device Owner is held (phase 1), and exercises the PolicyEngine by hand —
  * grant a package for N minutes, watch its remaining time count down, revoke early, force a
  * reconciliation pass, or try to edit the stored never-blocked list (subject to its mode's gate).
- * Sends the owner to [SetupActivity] until first-run setup is complete. Also where the agent's
+ * Sends the owner to [OnboardingActivity] until first-run setup is complete. Also where the agent's
  * API keys are entered — Claude and OpenRouter, each in its own encrypted slot (see
  * [com.phoneparent.agent.EncryptedApiKeyStore]) — and its provider and negotiation/vision models
  * are chosen ([com.phoneparent.agent.AgentSettings]). Like the rest of this screen that is reachable
@@ -313,7 +313,7 @@ class MainActivity : AppCompatActivity() {
             }
             mainHandler.post {
                 if (setup == null) {
-                    startActivity(Intent(this, SetupActivity::class.java))
+                    startActivity(Intent(this, OnboardingActivity::class.java))
                 } else {
                     tvNeverBlocked.text = describeSetup(setup)
                 }

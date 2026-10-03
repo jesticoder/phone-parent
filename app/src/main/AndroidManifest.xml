@@ -61,9 +61,31 @@
             </intent-filter>
         </activity>
 
+        <!-- First-run onboarding: runs once, before setup is complete (HOME opens it until then).
+             Not exported itself; singleTask in its own task so HOME re-opening it during setup
+             (e.g. after a trip into Android's settings) resumes the same flow. Once setup is stored
+             it finishes on start, so it is no path back to loosening the policy. -->
         <activity
-            android:name=".SetupActivity"
-            android:exported="false" />
+            android:name=".OnboardingActivity"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:taskAffinity=":onboarding" />
+
+        <!-- The app-drawer entry into onboarding, so a freshly installed app can be opened before it
+             is Device Owner (the welcome step shows the provisioning command). Disabled once setup is
+             stored (PhoneParentApplication.disableOnboardingEntry), after which this app has no
+             LAUNCHER entry at all, as before: a launcher tile into this package must never exist on
+             HOME (see LauncherTiles and MainActivity above). -->
+        <activity-alias
+            android:name=".OnboardingEntry"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:targetActivity=".OnboardingActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
 
         <!-- Display preferences only (layout mode, grayscale). No LAUNCHER/HOME filter and not
              exported: reachable only from inside this app (the gear on LauncherActivity), and it
@@ -82,7 +104,7 @@
         <!-- Reveals the freshly generated emergency unlock code until the owner confirms it.
              singleInstance: a re-issued code is delivered to the one existing screen, so two
              different codes are never on screen at once. Not exported: launched only from
-             SetupActivity and LauncherActivity. -->
+             OnboardingActivity and LauncherActivity. -->
         <activity
             android:name=".EmergencyCodeRevealActivity"
             android:exported="false"

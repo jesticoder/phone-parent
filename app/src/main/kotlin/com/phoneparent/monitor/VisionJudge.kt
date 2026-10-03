@@ -130,7 +130,7 @@ class VisionJudge(
             .build()
 
         internal val SYSTEM_PROMPT = """
-            You check one screenshot from the user's own phone for Phone Parent, a self-control app they installed on themselves. They were granted this app for a stated purpose, and they wrote goals for how they want to use their phone. Judge whether what is on screen fits that purpose and those goals.
+            You check one screenshot from the user's own phone for Phone Parent, a self-control app they installed on themselves. They were granted this app for a stated purpose, and they wrote goals for how they want to use their phone (often as a goals document with the apps they may use and what for, hard limits, and times of day). Judge whether what is on screen fits that purpose and those goals; a screen that clearly breaks one of their hard limits is off_goal.
 
             - on_goal: the screen plausibly serves the stated purpose, or the goals.
             - off_goal: the screen clearly shows something the purpose doesn't cover and that works against the goals, such as a short-video feed or unrelated entertainment when the app was opened to reply to a message or look something up.

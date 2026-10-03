@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- First-run onboarding (OnboardingActivity): a progress line and title, the current step's own
+     layout (onboarding_step_*.xml) inflated into flOnboardingStep, and Back/Continue.
+     fitsSystemWindows replaces a view's own padding with the insets, so it sits on the outer frame. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/pp_background"
+    android:fitsSystemWindows="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:paddingStart="@dimen/pp_screen_padding"
+        android:paddingEnd="@dimen/pp_screen_padding"
+        android:paddingTop="@dimen/pp_screen_padding"
+        android:paddingBottom="@dimen/pp_gap">
+
+        <TextView
+            android:id="@+id/tvOnboardingProgress"
+            style="@style/OnboardingBody"
+            android:textSize="@dimen/pp_text_small"
+            android:textColor="@color/pp_text_muted"
+            android:layout_marginBottom="4dp" />
+
+        <TextView
+            android:id="@+id/tvOnboardingTitle"
+            style="@style/OnboardingTitle" />
+
+        <FrameLayout
+            android:id="@+id/flOnboardingStep"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1" />
+
+        <TextView
+            android:id="@+id/tvOnboardingError"
+            style="@style/OnboardingBody"
+            android:textColor="@color/pp_error"
+            android:layout_marginTop="@dimen/pp_gap_small"
+            android:layout_marginBottom="0dp"
+            android:visibility="gone" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:layout_marginTop="@dimen/pp_gap_small">
+
+            <Button
+                android:id="@+id/btnOnboardingBack"
+                style="@style/Widget.MaterialComponents.Button.TextButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/onboarding_back" />
+
+            <View
+                android:layout_width="0dp"
+                android:layout_height="1dp"
+                android:layout_weight="1" />
+
+            <Button
+                android:id="@+id/btnOnboardingNext"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/onboarding_continue" />
+        </LinearLayout>
+    </LinearLayout>
+</FrameLayout>

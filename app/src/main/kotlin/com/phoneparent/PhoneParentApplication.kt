@@ -6,6 +6,7 @@ import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageManager
 import android.os.SystemClock
 import android.util.Log
 import com.phoneparent.agent.AgentEndpoints
@@ -31,6 +32,9 @@ import com.phoneparent.data.RoomPolicySetupStore
 import com.phoneparent.monitor.DriftMonitor
 import com.phoneparent.monitor.MonitorPolicy
 import com.phoneparent.monitor.VisionJudge
+import com.phoneparent.onboarding.AppCatalog
+import com.phoneparent.onboarding.OnboardingAgent
+import com.phoneparent.onboarding.OnboardingSession
 import com.phoneparent.policy.AlarmManagerExpiryScheduler
 import com.phoneparent.policy.AndroidPackageEnumerator
 import com.phoneparent.policy.DevicePolicySuspendController
@@ -82,7 +86,7 @@ class PhoneParentApplication : Application() {
     /** Provider and model choice, set only on the adb-only [MainActivity]. */
     val agentSettingsStore: AgentSettingsStore by lazy { SharedPrefsAgentSettingsStore(this) }
 
-    private val agentEndpoints by lazy {
+    internal val agentEndpoints by lazy {
         AgentEndpoints(
             agentSettingsStore,
             mapOf(AgentProvider.ANTHROPIC to apiKeyStore, AgentProvider.OPENROUTER to openRouterKeyStore)
@@ -90,7 +94,10 @@ class PhoneParentApplication : Application() {
     }
 
     /** One Messages API client factory for the negotiation agent and the monitor's vision check alike. */
-    private val messagesClientFactory = AnthropicMessagesClientFactory()
+    internal val messagesClientFactory = AnthropicMessagesClientFactory()
+
+    /** First-run onboarding's progress while it runs (see [OnboardingActivity]); null otherwise. Main thread only. */
+    private var onboardingSession: OnboardingSession? = null
 
     /** The effective clock policy runs on (see [MonotonicClock]); the monitor times its rules by it too. */
     lateinit var clock: () -> Instant
@@ -200,6 +207,46 @@ class PhoneParentApplication : Application() {
         }
         registerAsHomeIfOwner(devicePolicyManager, adminComponent)
         webBlock.activateIfConfigured(unlocked)
+        if (isSetUp) disableOnboardingEntry()
+    }
+
+    /** The running onboarding's progress, created on first use. Main thread only. */
+    fun onboardingSession(): OnboardingSession = onboardingSession ?: OnboardingSession(
+        OnboardingAgent(
+            clientFactory = messagesClientFactory,
+            endpoints = agentEndpoints,
+            catalog = {
+                val labeler = PackageManagerLabeler(packageManager)
+                AppCatalog(
+                    installed = (AndroidPackageEnumerator(packageManager).launchablePackages() - packageName)
+                        .associateWith(labeler::label),
+                    alreadyListed = onboardingSession?.state?.prefill?.map { it.packageName }?.toSet().orEmpty()
+                )
+            },
+            onError = { message, throwable -> Log.w(TAG, message, throwable) }
+        )
+    ).also { onboardingSession = it }
+
+    /** Drops onboarding's in-memory progress once setup is stored. Main thread only. */
+    fun endOnboarding() {
+        onboardingSession = null
+    }
+
+    /**
+     * Turns off the app-drawer entry into onboarding ([OnboardingActivity]'s LAUNCHER alias) once
+     * setup is stored, so after setup there is no entry point into it at all; the activity itself
+     * also refuses to run once set up. Idempotent, so it runs on every start too.
+     */
+    fun disableOnboardingEntry() {
+        try {
+            packageManager.setComponentEnabledSetting(
+                ComponentName(this, ONBOARDING_ENTRY),
+                PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                PackageManager.DONT_KILL_APP
+            )
+        } catch (e: Exception) {
+            Log.e(TAG, "Disabling the onboarding entry failed", e)
+        }
     }
 
     /**
@@ -355,5 +402,8 @@ class PhoneParentApplication : Application() {
 
     companion object {
         private const val TAG = "PhoneParentApplication"
+
+        /** The manifest's LAUNCHER `activity-alias` for [OnboardingActivity]. */
+        const val ONBOARDING_ENTRY = "com.phoneparent.OnboardingEntry"
     }
 }

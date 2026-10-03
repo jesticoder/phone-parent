@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Central spacing and type sizes for the onboarding screens. -->
+<resources>
+    <dimen name="pp_screen_padding">24dp</dimen>
+    <dimen name="pp_gap">12dp</dimen>
+    <dimen name="pp_gap_small">6dp</dimen>
+    <dimen name="pp_bubble_padding">12dp</dimen>
+    <dimen name="pp_text_title">22sp</dimen>
+    <dimen name="pp_text_heading">16sp</dimen>
+    <dimen name="pp_text_body">14sp</dimen>
+    <dimen name="pp_text_small">12sp</dimen>
+</resources>

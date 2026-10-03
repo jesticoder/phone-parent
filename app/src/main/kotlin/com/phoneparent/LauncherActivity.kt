@@ -163,13 +163,26 @@ class LauncherActivity : AppCompatActivity() {
         revealEmergencyCodeIfUnacknowledged()
     }
 
-    /** Hardening setup isn't finished until the owner confirms seeing the emergency code, so an
+    /** Opens first-run onboarding ([OnboardingActivity]) while setup is incomplete. After setup:
+     *  hardening setup isn't finished until the owner confirms seeing the emergency code, so an
      *  unconfirmed reveal (task swiped away, Home pressed) is shown again with the same code; a
      *  fresh one is issued only if the process died, since the plaintext lives in memory only.
      *  Then refreshes the monitoring state ([refreshMonitoringState]), which waits for the reveal
      *  to be out of the way before opening onboarding on its own. */
     private fun revealEmergencyCodeIfUnacknowledged() {
         app.policyExecutor.execute {
+            // Before setup there is nothing to show here: first-run onboarding is the whole screen.
+            // An unreadable store is not "not set up", so it never reopens onboarding.
+            val needsOnboarding = try {
+                !app.policyEngine.isSetUp()
+            } catch (e: Exception) {
+                Log.e(TAG, "failed to read the setup state", e)
+                false
+            }
+            if (needsOnboarding) {
+                runOnUiThread { if (!isDestroyed) startActivity(Intent(this, OnboardingActivity::class.java)) }
+                return@execute
+            }
             val code = try {
                 app.reissueEmergencyCodeIfUnacknowledged()
             } catch (e: Exception) {

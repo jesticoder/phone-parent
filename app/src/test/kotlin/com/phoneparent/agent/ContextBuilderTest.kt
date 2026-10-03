@@ -33,6 +33,7 @@ class ContextBuilderTest {
 
         assertTrue(profile.contains("<user_goals>\nLess short video."))
         assertTrue(profile.contains("Mode: AI-steered flexible"))
+        assertTrue("the goals document's hard limits are held", profile.contains("hard limits are what they decided never to be granted"))
         assertTrue(profile.contains("Settings = com.android.settings"))
     }
 
