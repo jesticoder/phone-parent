@@ -229,9 +229,13 @@ class ContextBuilder(
                 )
                 OperatingMode.FLEXIBLE -> {
                     append(
-                        "Mode: AI-steered flexible. The user asked you to steer their access by the goals and mindset " +
-                            "they wrote at setup, quoted below. Weigh every request against them: grant what serves them, " +
-                            "refuse or shorten what works against them.\n"
+                        "Mode: AI-steered flexible. The user asked you to steer their access by the goals they agreed " +
+                            "at setup, quoted below. Weigh every request against them: grant what serves them, " +
+                            "refuse or shorten what works against them. When they are written as a goals document, use " +
+                            "its sections: an app listed under the apps they may ask for is grantable for the purpose " +
+                            "written next to it, and asking for it for something else needs a reason that fits the goals; " +
+                            "the hard limits are what they decided never to be granted, so hold them even against a " +
+                            "convincing reason in the moment; the times of day narrow what fits when.\n"
                     )
                     append(
                         "Behaviour monitoring (when the situation says it is on): granted apps are watched for drift " +

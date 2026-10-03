@@ -67,4 +67,94 @@
     <string name="monitoring_onboarding_enable">In Settings, under Accessibility, open Phone Parent monitor and switch it on. Android will warn that it can read everything on the screen and control your device: that is its standard warning for any accessibility service. The monitor uses its access only as described here. You can switch it off there any time. While it is off everything works as it does now, just without drift checks, and the agent knows monitoring is off.</string>
     <string name="monitoring_onboarding_open_settings">Open accessibility settings</string>
     <string name="monitoring_onboarding_not_now">Not now</string>
+
+    <!-- First-run onboarding (OnboardingActivity). Runs once, before setup is complete; the copy
+         must stay as true as the code, like the monitoring onboarding below. -->
+    <string name="onboarding_back">Back</string>
+    <string name="onboarding_continue">Continue</string>
+    <string name="onboarding_progress">Step %1$d of %2$d</string>
+    <string name="onboarding_title_welcome">Welcome to Phone Parent</string>
+    <string name="onboarding_title_ai_key">Connect the AI</string>
+    <string name="onboarding_title_goals">Your goals</string>
+    <string name="onboarding_title_review">Always-open apps and mode</string>
+    <string name="onboarding_title_permissions">Android permissions</string>
+    <string name="onboarding_title_finish">Ready</string>
+
+    <string name="onboarding_welcome_body">Phone Parent blocks every app except a short list you choose now. To open anything else you ask its AI gatekeeper, which weighs the request against goals you set here. This setup runs once. Afterwards nothing can be added to the list, and your goals and mode can\'t be changed.</string>
+    <string name="onboarding_owner_yes">✓ Phone Parent is the device owner.</string>
+    <string name="onboarding_owner_no">Phone Parent is not the device owner yet.</string>
+    <string name="onboarding_welcome_not_owner">Phone Parent needs to be the device owner to block apps, and that is set once from a computer over USB. The phone must have no accounts on it (add them afterwards). With USB debugging on, run:</string>
+    <string name="onboarding_provision_command">adb shell dpm set-device-owner com.phoneparent/.AdminReceiver</string>
+    <string name="onboarding_welcome_not_owner_after">If Android refuses because accounts exist, the phone needs a factory reset first. Then come back here.</string>
+    <string name="onboarding_check_again">Check again</string>
+
+    <string name="onboarding_key_body">The goals chat and the gatekeeper run on an AI service with your own API key. The key is stored encrypted on this phone and sent only to the service you pick.</string>
+    <string name="onboarding_key_provider">Service</string>
+    <string name="onboarding_key_provider_anthropic">Claude (Anthropic)</string>
+    <string name="onboarding_key_provider_openrouter">OpenRouter</string>
+    <string name="onboarding_key_hint">API key</string>
+    <string name="onboarding_key_empty">Enter a key first.</string>
+    <string name="onboarding_key_check">Check and save</string>
+    <string name="onboarding_key_save_anyway">Save without checking</string>
+    <string name="onboarding_key_checking">Checking the key…</string>
+    <string name="onboarding_key_saved">✓ Key works and is saved (%1$s).</string>
+    <string name="onboarding_key_saved_unchecked">Key saved without a check (%1$s).</string>
+    <string name="onboarding_key_already_set">A %1$s key is already saved. Enter a new one to replace it.</string>
+    <string name="onboarding_key_none">No key saved yet.</string>
+    <string name="onboarding_key_save_failed">Saving the key failed.</string>
+    <string name="onboarding_key_skip_note">You can continue without a key and write your goals yourself. Without a key, though, nobody can grant you a blocked app after setup: only the always-open apps will work.</string>
+
+    <string name="onboarding_chat_hint">Type your answer</string>
+    <string name="onboarding_chat_send">Send</string>
+    <string name="onboarding_chat_thinking">…</string>
+    <string name="onboarding_show_draft">Review draft</string>
+    <string name="onboarding_write_myself">Write them myself</string>
+    <string name="onboarding_draft_intro_ai">The AI\'s draft of your goals. Edit it freely, or go back to the chat to ask for changes. The gatekeeper will read exactly what you confirm here.</string>
+    <string name="onboarding_draft_intro_manual">Write your goals here, replacing the parts in brackets. The gatekeeper will read exactly what you confirm here.</string>
+    <string name="onboarding_draft_intro_no_key">No API key is set, so there is no chat. Write your goals here, replacing the parts in brackets. The gatekeeper will read exactly what you confirm here.</string>
+    <string name="onboarding_back_to_chat">Back to chat</string>
+    <string name="onboarding_confirm_goals">Confirm goals</string>
+    <string name="onboarding_goals_confirmed">✓ Confirmed. Editing the text again un-confirms it.</string>
+    <string name="onboarding_goals_not_confirmable">Write your goals first; the empty template can\'t be confirmed.</string>
+    <string name="onboarding_skip_goals">Skip (commitment mode)</string>
+    <string name="onboarding_goals_skipped">Goals skipped: only commitment mode is available.</string>
+
+    <string name="onboarding_review_apps_heading">Always-open apps</string>
+    <string name="onboarding_review_apps_body">These never get blocked and need no asking. Everything else stays blocked unless the gatekeeper grants it for a while. Pinned apps keep the phone usable and recoverable and can never be removed. After setup nothing can be added to this list, only removed.</string>
+    <string name="onboarding_review_pinned">%1$s (pinned)</string>
+    <string name="onboarding_review_suggestions_heading">Suggested by the AI</string>
+    <string name="onboarding_review_suggestions_body">From your chat. Nothing is added unless you tick it.</string>
+    <string name="onboarding_review_extra_hint">Other package names, comma-separated (e.g. banking, 2FA)</string>
+    <string name="onboarding_review_mode_heading">Mode</string>
+    <string name="onboarding_mode_commitment">Commitment: strict, short grants only for specific needs; your goals aren\'t used</string>
+    <string name="onboarding_mode_flexible">Flexible: the gatekeeper steers by your goals, and can watch granted apps for drift</string>
+    <string name="onboarding_mode_suggested">The AI suggested %1$s: %2$s</string>
+    <string name="onboarding_mode_needs_goals">Flexible mode needs confirmed goals; go back to the goals step to write them.</string>
+    <string name="onboarding_mode_goals_unused">Commitment mode doesn\'t use your goals; they won\'t be stored.</string>
+
+    <string name="onboarding_permissions_body">Each of these is a one-time switch in Android\'s settings that the app can\'t flip for itself. All are optional, and each can be switched on later in Settings; without one, that feature is just off and the gatekeeper is told so.</string>
+    <string name="onboarding_permission_on">✓ On</string>
+    <string name="onboarding_permission_off">Off</string>
+    <string name="onboarding_permission_open">Open settings</string>
+    <string name="onboarding_permission_learn">Read more</string>
+    <string name="onboarding_permission_usage_title">Usage access</string>
+    <string name="onboarding_permission_usage_body">Lets the gatekeeper see how many minutes you spent in each app today and how often you unlocked the phone, so it can weigh a request against your day. Only those totals are sent to the AI, never what you did in an app.</string>
+    <string name="onboarding_permission_listener_title">Notification access</string>
+    <string name="onboarding_permission_listener_body">When you ask the gatekeeper to let one person through while you focus, this holds other notifications back and delivers them in a batch later. Notifications are read and matched on the phone only; nothing from them is sent anywhere.</string>
+    <string name="onboarding_permission_dnd_title">Do Not Disturb access</string>
+    <string name="onboarding_permission_dnd_body">Lets the gatekeeper switch Do Not Disturb on or off when you ask it for quiet.</string>
+    <string name="onboarding_permission_monitor_title">Drift monitoring (flexible mode)</string>
+    <string name="onboarding_permission_monitor_body">Notices when an app the gatekeeper granted turns into something else, such as endless scrolling, and nudges you before blocking it again. It is an accessibility service, so Android shows a strong warning; read exactly what it does and doesn\'t do before switching it on.</string>
+    <string name="onboarding_permissions_restricted_note">If Android says a setting is restricted, open Settings › Apps › Phone Parent, tap ⋮ › Allow restricted settings, then try again.</string>
+    <string name="onboarding_webblock_heading">Blocked websites (optional)</string>
+    <string name="onboarding_webblock_body">Block sites in every browser, on top of blocking apps, one domain per line. It works through a local, DNS-only VPN that needs no confirmation dialog here because Phone Parent is the device owner; your other traffic doesn\'t pass through it. After setup, sites can be added in Settings but not removed.</string>
+    <string name="onboarding_webblock_hint">e.g. youtube.com</string>
+    <string name="onboarding_webblock_save">Save sites</string>
+    <string name="onboarding_webblock_status">%1$d site(s) blocked.</string>
+    <string name="onboarding_webblock_none">No sites blocked.</string>
+    <string name="onboarding_webblock_failed">The blocklist couldn\'t be saved.</string>
+
+    <string name="onboarding_finish_body">Finishing stores your setup and starts blocking. Next you get an emergency unlock code: write it down somewhere off this phone. It is the only way to remove every restriction later.</string>
+    <string name="onboarding_finish">Finish setup</string>
+    <string name="onboarding_finish_failed">Setup failed: %1$s</string>
 </resources>

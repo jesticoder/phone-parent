@@ -2,7 +2,7 @@
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#1C1C1C"
+    android:background="@color/pp_background"
     android:fitsSystemWindows="true">
 
     <LinearLayout
@@ -15,7 +15,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="@string/monitoring_onboarding_title"
-            android:textColor="#EEEEEE"
+            android:textColor="@color/pp_text_primary"
             android:textSize="22sp"
             android:textStyle="bold"
             android:layout_marginBottom="16dp" />

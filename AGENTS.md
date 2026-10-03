@@ -49,7 +49,7 @@ environment/setup facts that hold across all of them.
   `assembleDebug` (it may go on a real phone) and every release build apply both, and then only a
   `-wipe-data` recovers adb. The flag never clears either one if it is already set.
 - `adb root` works on this image and lets `am start` reach non-exported activities
-  (`SetupActivity`). `uiautomator dump` fails on `MainActivity` (its 1 s ticker never idles), so
+  (`OnboardingActivity`). `uiautomator dump` fails on `MainActivity` (its 1 s ticker never idles), so
   tap by coordinates from a `screencap` there. Right after a wipe, `dpm set-device-owner` can be
   refused for "already some accounts" for a few seconds after boot; retry once it settles.
 
@@ -74,7 +74,7 @@ Shut down with `adb emu kill` when done.
   decision itself is the pure `PolicyDecider.decide()`, which the JUnit tests exercise directly.
 - **No runtime derivation**: the list is stored, never re-resolved from device defaults. The
   device is interrogated (default dialer/SMS, camera/maps/Settings intent handlers) exactly
-  once, by `AndroidDefaultsDeriver`, to prefill first-run setup (`SetupActivity` +
+  once, by `AndroidDefaultsDeriver`, to prefill first-run setup (`OnboardingActivity` +
   `SetupBootstrap`). Don't reintroduce a runtime resolver: it would bring back the phase-2
   derivation defects and the "make an app the default to whitelist it" bypass.
 - **Never-brick invariants**: `SetupBootstrap` refuses setup without a dialer or Settings; the
@@ -149,6 +149,25 @@ Shut down with `adb emu kill` when done.
   `SettingsActivity` is not exported and carries no LAUNCHER/HOME filter, same rationale as
   `MainActivity` above.
 
+## Onboarding (first-run setup)
+
+- `OnboardingActivity` is the only first-run setup: welcome (Device Owner check; shows the `dpm`
+  command if not), provider + API key (live check by `onboarding/ApiKeyChecker`, its own client
+  factory), goals chat, never-blocked list + mode review, one-time permissions, finish. Step rules and
+  `OnboardingState -> PolicySetup` are the pure `onboarding/OnboardingFlow` (via
+  `SetupBootstrap.finalize`); storage is still only `PolicyEngine.completeSetup`. Progress lives in
+  memory (`OnboardingSession`, held by the application), so process death restarts it.
+- Goals chat = `onboarding/OnboardingAgent`: same provider/key/negotiation model as the negotiator, but
+  its only tool is `draft_goals` (no policy tools). It produces a `GoalsDocument` (markdown sections:
+  goals, why, apps + purpose, hard limits, times of day) stored verbatim in `PolicySetup.goals` only
+  when the user confirms; `ContextBuilder`/`VisionJudge` read that text. Its never-blocked/mode
+  suggestions are shown unticked/unselected; only the user's tick adds an app. No key -> hand-written
+  `GoalsDocument.TEMPLATE`.
+- Runs once: `LauncherActivity` opens it while not set up; its LAUNCHER `activity-alias`
+  (`.OnboardingEntry`, so a fresh install is openable before provisioning) is disabled once setup is
+  stored (`PhoneParentApplication.disableOnboardingEntry`, also on every start), and the activity
+  finishes on start once set up.
+
 ## Agent (phase 4: negotiation)
 
 - `agent/Negotiator` is the Claude API tool-use loop, run on `PhoneParentApplication.agentExecutor`
@@ -175,9 +194,10 @@ Shut down with `adb emu kill` when done.
   what the ContactGate reads (below); `PriorityDnd` also widens DND priority senders to contacts.
   Both modes negotiate time-boxed grants; FLEXIBLE adds the goals.
 - API keys: `EncryptedApiKeyStore` (EncryptedSharedPreferences, one slot per provider; the Claude
-  slot's entry name is original — don't rename it or installs lose their key), entered on the adb-only
-  `MainActivity`. Usage summary needs usage access and DND needs notification-policy access —
-  both one-time Settings approvals; without them the agent is told "unknown"/gets a tool error.
+  slot's entry name is original — don't rename it or installs lose their key), entered during
+  onboarding (pre-setup only) or on the adb-only `MainActivity`. Usage summary needs usage access
+  and DND needs notification-policy access — both one-time Settings approvals; without them the
+  agent is told "unknown"/gets a tool error.
 - Tests drive the real SDK against OkHttp `MockWebServer` (`agent/NegotiatorTest`) with fakes in
   `agent/AgentFakes.kt` (`AgentHarness`). Never make live API calls from tests.
 
@@ -222,8 +242,8 @@ Shut down with `adb emu kill` when done.
   (`EmergencyUnlockGate.restrictionsApply`; never earlier, which could leave no way out). Once
   used, it clears them and lifts WebBlock instead, so an interrupted unlock converges;
   `addUserRestriction` no-ops if already set, so this needs no separate "already applied" check.
-- **Emergency unlock code**: generated once by `SetupActivity` just before `completeSetup()` (so a
-  failed save can't leave setup done with no code),
+- **Emergency unlock code**: generated once by `OnboardingActivity`'s finish step just before
+  `completeSetup()` (so a failed save can't leave setup done with no code),
   shown by `EmergencyCodeRevealActivity` (plaintext passed only via an Intent extra, confirmation
   checkbox gates Continue, which records `EmergencyUnlockRecord.acknowledgedAt`; until then
   `LauncherActivity` reveals it again — the same code while its plaintext survives in memory

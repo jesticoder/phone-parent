@@ -87,7 +87,8 @@ class AndroidUsageSource(private val context: Context) : UsageSource {
         return UsageAggregator.aggregate(events, windowStart, now)
     }
 
-    private fun hasUsageAccess(): Boolean {
+    /** Whether the one-time usage-access approval has been given in Settings. */
+    fun hasUsageAccess(): Boolean {
         val appOps = context.getSystemService(AppOpsManager::class.java) ?: return false
         val mode = appOps.unsafeCheckOpNoThrow(
             AppOpsManager.OPSTR_GET_USAGE_STATS,

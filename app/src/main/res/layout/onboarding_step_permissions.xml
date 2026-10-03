@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One row per one-time Android permission (built in code from OnboardingActivity's list), then
+     WebBlock's optional blocklist. -->
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
+
+        <TextView
+            style="@style/OnboardingBody"
+            android:text="@string/onboarding_permissions_body" />
+
+        <LinearLayout
+            android:id="@+id/llPermissions"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical" />
+
+        <TextView
+            style="@style/OnboardingHeading"
+            android:text="@string/onboarding_webblock_heading" />
+
+        <TextView
+            style="@style/OnboardingBody"
+            android:text="@string/onboarding_webblock_body" />
+
+        <EditText
+            android:id="@+id/etWebBlockDomains"
+            style="@style/OnboardingInput"
+            android:inputType="textMultiLine|textNoSuggestions|textUri"
+            android:hint="@string/onboarding_webblock_hint" />
+
+        <TextView
+            android:id="@+id/tvWebBlockStatus"
+            style="@style/OnboardingStatus"
+            android:layout_marginTop="@dimen/pp_gap_small" />
+
+        <Button
+            android:id="@+id/btnWebBlockSave"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/onboarding_webblock_save" />
+
+        <TextView
+            style="@style/OnboardingBody"
+            android:layout_marginTop="@dimen/pp_gap"
+            android:text="@string/onboarding_permissions_restricted_note" />
+    </LinearLayout>
+</ScrollView>

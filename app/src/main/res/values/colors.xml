@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Central color tokens for the onboarding screens (and the shared Onboarding* styles), so a
+     restyle changes them here rather than in each layout. -->
+<resources>
+    <color name="pp_background">#1C1C1C</color>
+    <color name="pp_surface">#2A2A2A</color>
+    <color name="pp_surface_user">#33415C</color>
+    <color name="pp_text_primary">#EEEEEE</color>
+    <color name="pp_text_secondary">#AAAAAA</color>
+    <color name="pp_text_muted">#777777</color>
+    <color name="pp_error">#EF9A9A</color>
+    <color name="pp_success">#A5D6A7</color>
+</resources>

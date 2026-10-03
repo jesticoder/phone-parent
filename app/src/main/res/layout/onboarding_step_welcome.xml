@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
+
+        <TextView
+            style="@style/OnboardingBody"
+            android:text="@string/onboarding_welcome_body" />
+
+        <TextView
+            android:id="@+id/tvOwnerStatus"
+            style="@style/OnboardingStatus" />
+
+        <LinearLayout
+            android:id="@+id/llProvisioning"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <TextView
+                style="@style/OnboardingBody"
+                android:text="@string/onboarding_welcome_not_owner" />
+
+            <TextView
+                style="@style/OnboardingCode"
+                android:text="@string/onboarding_provision_command" />
+
+            <TextView
+                style="@style/OnboardingBody"
+                android:text="@string/onboarding_welcome_not_owner_after" />
+
+            <Button
+                android:id="@+id/btnCheckOwner"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/onboarding_check_again" />
+        </LinearLayout>
+    </LinearLayout>
+</ScrollView>
