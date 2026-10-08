@@ -23,9 +23,9 @@ import kotlin.concurrent.thread
  * Routes only DNS through the tun interface rather than capturing all traffic: the system
  * resolver is pointed at [VIRTUAL_DNS], a virtual address routed into the tun (distinct from the
  * tun's own [TUN_ADDRESS], which the kernel would answer locally without ever handing the query
- * to this service), plus a route for [UPSTREAM_DNS] itself for apps that query it directly —
- * never `0.0.0.0/0`. That is a
- * deliberate scope cut, not an oversight: intercepting every packet would need a generic
+ * to this service), plus a route for [UPSTREAM_DNS] and every other well-known public resolver
+ * ([EncryptedDnsResolvers.ADDRESSES]) for apps that query them directly — never `0.0.0.0/0`.
+ * That is a deliberate scope cut, not an oversight: intercepting every packet would need a generic
  * TCP/UDP passthrough relay (there's no root access for a kernel-level NAT on Android, so it
  * would mean re-implementing per-flow socket forwarding for arbitrary traffic — the same
  * amount of work as a small NetGuard/DNS66). Scoping to DNS only means every other packet
@@ -49,9 +49,11 @@ import kotlin.concurrent.thread
  * What lockdown would add is failing closed: while the VPN is down (those few seconds of a
  * restart), DNS goes to the network's resolver unfiltered instead of being blocked.
  *
- * Blocking applies to lookups that reach the tun ([VIRTUAL_DNS] or [UPSTREAM_DNS]). Private DNS
+ * Blocking applies to lookups that reach the tun ([VIRTUAL_DNS] or a routed resolver). Private DNS
  * set to a hostname doesn't route around it: resolution then fails for everything (measured),
- * which fails closed rather than open.
+ * which fails closed rather than open. A browser's own DNS-over-HTTPS would route around it, so
+ * the hostnames of well-known secure DNS resolvers are always blocked too — see
+ * [EncryptedDnsResolvers].
  *
  * The blocklist is re-read from [WebBlockPrefs] for every query, so a domain added in Settings
  * applies at once without restarting the service.
@@ -106,7 +108,7 @@ class WebBlockVpnService : VpnService() {
             Builder()
                 .addAddress(TUN_ADDRESS, 32)
                 .addRoute(VIRTUAL_DNS, 32)
-                .addRoute(UPSTREAM_DNS, 32)
+                .apply { (EncryptedDnsResolvers.ADDRESSES + UPSTREAM_DNS).forEach { addRoute(it, 32) } }
                 .addDnsServer(VIRTUAL_DNS)
                 .setSession(SESSION_NAME)
                 .establish()
@@ -150,7 +152,7 @@ class WebBlockVpnService : VpnService() {
         if (datagram.destPort != DnsPacket.DNS_PORT) return
 
         val question = DnsPacket.parseQuestion(datagram.payload)
-        if (question != null && BlockList(prefs.blockedDomains()).isBlocked(question.name)) {
+        if (question != null && EncryptedDnsResolvers.blockListFor(prefs.blockedDomains()).isBlocked(question.name)) {
             writeReply(output, datagram, DnsPacket.buildNxDomainResponse(datagram.payload, question))
             return
         }
@@ -206,8 +208,8 @@ class WebBlockVpnService : VpnService() {
             Intent(context, WebBlockVpnService::class.java).setAction(ACTION_STOP)
 
         /** Fixed (Cloudflare's public resolver): always reachable, doesn't
-         *  depend on whatever DNS the active network hands out. Only DNS traffic to this one
-         *  address is routed through the tun — see the class KDoc. */
+         *  depend on whatever DNS the active network hands out. Also routed through the tun, like
+         *  the other well-known resolvers — see the class KDoc. */
         private const val UPSTREAM_DNS = "1.1.1.1"
         private const val UPSTREAM_TIMEOUT_MS = 5_000
         private const val FORWARD_THREADS = 8
