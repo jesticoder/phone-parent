@@ -437,11 +437,11 @@ class OnboardingActivity : AppCompatActivity() {
 
     private fun chatBubble(line: ChatLine): View = TextView(this).apply {
         text = line.text
-        setTextColor(ContextCompat.getColor(context, R.color.pp_text_primary))
-        textSize = 15f
+        setTextColor(ContextCompat.getColor(context, if (line.fromUser) R.color.pp_on_surface_user else R.color.pp_text_primary))
+        textSize = 16f
         val padding = resources.getDimensionPixelSize(R.dimen.pp_bubble_padding)
-        setPadding(padding, padding, padding, padding)
-        setBackgroundColor(ContextCompat.getColor(context, if (line.fromUser) R.color.pp_surface_user else R.color.pp_surface))
+        setPadding(padding + padding / 2, padding, padding + padding / 2, padding)
+        setBackgroundResource(if (line.fromUser) R.drawable.bg_bubble_user else R.drawable.bg_bubble_agent)
         layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
             val gap = resources.getDimensionPixelSize(R.dimen.pp_gap_small)
             val indent = resources.getDimensionPixelSize(R.dimen.pp_screen_padding) * 2
@@ -516,6 +516,9 @@ class OnboardingActivity : AppCompatActivity() {
             llSuggestions.addView(TextView(this).apply {
                 text = getString(R.string.onboarding_review_suggestion_unmatched, name)
                 setTextColor(ContextCompat.getColor(context, R.color.pp_text_secondary))
+                textSize = 15f
+                minHeight = resources.getDimensionPixelSize(R.dimen.pp_row_min_height)
+                gravity = Gravity.CENTER_VERTICAL
             })
         }
 
@@ -569,6 +572,8 @@ class OnboardingActivity : AppCompatActivity() {
         CheckBox(this).apply {
             this.text = text
             setTextColor(ContextCompat.getColor(context, R.color.pp_text_primary))
+            textSize = 17f
+            minHeight = resources.getDimensionPixelSize(R.dimen.pp_row_min_height)
             isChecked = checked
             isEnabled = enabled
             setOnCheckedChangeListener { _, isChecked -> onChange(isChecked) }

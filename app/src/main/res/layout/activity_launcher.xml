@@ -3,7 +3,7 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
-    android:background="#1C1C1C"
+    android:background="@color/pp_background"
     android:fitsSystemWindows="true">
 
     <!-- Small, unobtrusive controls: the gear reaches SettingsActivity (display prefs only —
@@ -15,8 +15,8 @@
         android:layout_height="wrap_content"
         android:orientation="horizontal"
         android:gravity="end"
-        android:paddingStart="24dp"
-        android:paddingEnd="24dp"
+        android:paddingStart="@dimen/pp_screen_padding"
+        android:paddingEnd="@dimen/pp_screen_padding"
         android:paddingTop="8dp">
 
         <!-- Flexible mode only, and only while the monitoring accessibility service is off: a quiet
@@ -28,8 +28,8 @@
             android:layout_weight="1"
             android:layout_gravity="center_vertical"
             android:text="@string/monitoring_off"
-            android:textColor="#666666"
-            android:textSize="13sp"
+            android:textColor="@color/pp_text_muted"
+            android:textSize="@dimen/pp_text_small"
             android:padding="8dp"
             android:visibility="gone"
             android:clickable="true"
@@ -41,7 +41,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="@string/emergency_unlock_gear"
-            android:textColor="#666666"
+            android:textColor="@color/pp_text_muted"
             android:textSize="18sp"
             android:padding="8dp"
             android:contentDescription="@string/emergency_unlock_content_description"
@@ -54,7 +54,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="@string/settings_gear"
-            android:textColor="#666666"
+            android:textColor="@color/pp_text_muted"
             android:textSize="18sp"
             android:padding="8dp"
             android:contentDescription="@string/settings_content_description"
@@ -69,40 +69,54 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:paddingStart="24dp"
-        android:paddingEnd="24dp"
-        android:paddingTop="24dp">
+        android:paddingStart="@dimen/pp_screen_padding"
+        android:paddingEnd="@dimen/pp_screen_padding"
+        android:paddingTop="@dimen/pp_gap">
 
         <TextView
             android:id="@+id/tvAgentReply"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:text="@string/agent_prompt_hint"
-            android:textColor="#CCCCCC"
-            android:textSize="16sp"
-            android:paddingBottom="12dp" />
+            android:textColor="@color/pp_text_secondary"
+            android:textSize="@dimen/pp_text_heading"
+            android:lineSpacingMultiplier="1.1"
+            android:paddingStart="4dp"
+            android:paddingEnd="4dp"
+            android:paddingBottom="@dimen/pp_gap" />
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="horizontal">
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:background="@drawable/bg_card"
+            android:paddingStart="@dimen/pp_card_padding"
+            android:paddingEnd="4dp">
 
             <EditText
                 android:id="@+id/etAgentMessage"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
+                android:background="@null"
+                android:minHeight="@dimen/pp_row_min_height"
                 android:hint="@string/agent_input_hint"
                 android:importantForAutofill="no"
                 android:inputType="textCapSentences|textMultiLine"
                 android:maxLines="4"
-                android:textColor="#EEEEEE"
-                android:textColorHint="#777777" />
+                android:paddingTop="@dimen/pp_gap"
+                android:paddingBottom="@dimen/pp_gap"
+                android:textColor="@color/pp_text_primary"
+                android:textColorHint="@color/pp_text_muted"
+                android:textSize="@dimen/pp_text_input" />
 
             <Button
                 android:id="@+id/btnAgentSend"
+                style="@style/Widget.PP.Button.Text"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:fontFamily="sans-serif-medium"
                 android:text="@string/agent_send" />
         </LinearLayout>
     </LinearLayout>
@@ -112,13 +126,20 @@
         android:layout_height="0dp"
         android:layout_weight="1">
 
-        <GridLayout
-            android:id="@+id/glApps"
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:columnCount="4"
-            android:padding="24dp"
-            android:alignmentMode="alignMargins" />
+            android:orientation="vertical"
+            android:padding="@dimen/pp_screen_padding">
+
+            <!-- Icon grid, or (text-list mode) a grouped card of names; LauncherActivity styles it. -->
+            <GridLayout
+                android:id="@+id/glApps"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:columnCount="4"
+                android:alignmentMode="alignMargins" />
+        </LinearLayout>
 
     </ScrollView>
 

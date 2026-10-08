@@ -18,6 +18,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import com.phoneparent.agent.NegotiationResult
 import com.phoneparent.policy.OperatingMode
 
@@ -233,6 +234,7 @@ class LauncherActivity : AppCompatActivity() {
         val layoutMode = launcherPrefs.layoutMode()
         val grayscaleEnabled = launcherPrefs.grayscale()
         glApps.columnCount = if (layoutMode == LauncherLayoutMode.LIST) 1 else COLUMN_COUNT
+        styleAppContainer(layoutMode)
 
         LauncherTiles.tilePackages(packages, packageName)
             .mapNotNull { pkg -> pm.getLaunchIntentForPackage(pkg)?.let { pkg to it } }
@@ -254,7 +256,8 @@ class LauncherActivity : AppCompatActivity() {
                 Triple(label, icon, intent)
             }
             .sortedBy { it.first.lowercase() }
-            .forEach { (label, icon, intent) ->
+            .forEachIndexed { index, (label, icon, intent) ->
+                if (layoutMode == LauncherLayoutMode.LIST && index > 0) glApps.addView(hairline())
                 val row = if (layoutMode == LauncherLayoutMode.LIST) {
                     buildListRow(label, intent)
                 } else {
@@ -264,11 +267,34 @@ class LauncherActivity : AppCompatActivity() {
             }
     }
 
+    /** Text-list mode is one grouped card (hairlines come from [hairline]); the icon grid has none. */
+    private fun styleAppContainer(layoutMode: LauncherLayoutMode) {
+        if (layoutMode == LauncherLayoutMode.LIST) {
+            val inset = resources.getDimensionPixelSize(R.dimen.pp_card_padding)
+            glApps.background = ContextCompat.getDrawable(this, R.drawable.bg_card)
+            glApps.setPadding(inset, 0, inset, 0)
+        } else {
+            glApps.background = null
+            glApps.setPadding(0, 0, 0, 0)
+        }
+    }
+
+    /** The separator between two text-list rows. */
+    private fun hairline(): View = View(this).apply {
+        setBackgroundColor(ContextCompat.getColor(context, R.color.pp_separator))
+        layoutParams = GridLayout.LayoutParams().apply {
+            width = ViewGroup.LayoutParams.MATCH_PARENT
+            height = resources.getDimensionPixelSize(R.dimen.pp_hairline).coerceAtLeast(1)
+            columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
+        }
+    }
+
     private fun buildAppTile(label: String, icon: Drawable, launchIntent: Intent, grayscaleEnabled: Boolean): View {
         val tile = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setPadding(16, 16, 16, 16)
+            val pad = resources.getDimensionPixelSize(R.dimen.pp_gap_small)
+            setPadding(pad, pad * 2, pad, pad * 2)
             layoutParams = GridLayout.LayoutParams().apply {
                 width = 0
                 columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
@@ -280,15 +306,17 @@ class LauncherActivity : AppCompatActivity() {
 
         val iconView = ImageView(this).apply {
             setImageDrawable(if (grayscaleEnabled) grayscale(icon) else icon)
-            layoutParams = LinearLayout.LayoutParams(144, 144)
+            val size = resources.getDimensionPixelSize(R.dimen.pp_app_icon)
+            layoutParams = LinearLayout.LayoutParams(size, size)
         }
 
         val labelView = TextView(this).apply {
             text = label
-            setTextColor(0xFFCCCCCC.toInt())
+            setTextColor(ContextCompat.getColor(context, R.color.pp_text_primary))
+            textSize = 12f
             gravity = Gravity.CENTER
             maxLines = 2
-            setPadding(0, 12, 0, 0)
+            setPadding(0, resources.getDimensionPixelSize(R.dimen.pp_gap_small), 0, 0)
         }
 
         tile.addView(iconView)
@@ -300,9 +328,11 @@ class LauncherActivity : AppCompatActivity() {
     private fun buildListRow(label: String, launchIntent: Intent): View =
         TextView(this).apply {
             text = label
-            setTextColor(0xFFCCCCCC.toInt())
-            textSize = 18f
-            setPadding(16, 24, 16, 24)
+            setTextColor(ContextCompat.getColor(context, R.color.pp_text_primary))
+            textSize = 17f
+            minHeight = resources.getDimensionPixelSize(R.dimen.pp_row_min_height)
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, resources.getDimensionPixelSize(R.dimen.pp_gap), 0, resources.getDimensionPixelSize(R.dimen.pp_gap))
             layoutParams = GridLayout.LayoutParams().apply {
                 width = ViewGroup.LayoutParams.MATCH_PARENT
                 columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)

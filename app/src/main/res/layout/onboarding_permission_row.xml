@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- One permission as a grouped card: title, why, then its status and the Settings button. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="match_parent"
-    android:layout_height="wrap_content"
-    android:orientation="vertical"
-    android:layout_marginBottom="@dimen/pp_gap">
+    style="@style/PPCard.Plain"
+    android:layout_marginBottom="@dimen/pp_gap"
+    android:paddingBottom="@dimen/pp_gap_small">
 
     <TextView
         android:id="@+id/tvPermissionTitle"
@@ -25,10 +25,12 @@
             style="@style/OnboardingStatus"
             android:layout_width="0dp"
             android:layout_weight="1"
+            android:fontFamily="sans-serif-medium"
             android:layout_marginBottom="0dp" />
 
         <Button
             android:id="@+id/btnPermissionOpen"
+            style="@style/Widget.PP.Button.Text"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content" />
     </LinearLayout>

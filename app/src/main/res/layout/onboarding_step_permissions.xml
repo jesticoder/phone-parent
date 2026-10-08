@@ -21,12 +21,9 @@
             android:orientation="vertical" />
 
         <TextView
-            style="@style/OnboardingHeading"
+            style="@style/PPSectionHeader"
+            android:layout_marginTop="@dimen/pp_gap"
             android:text="@string/onboarding_webblock_heading" />
-
-        <TextView
-            style="@style/OnboardingBody"
-            android:text="@string/onboarding_webblock_body" />
 
         <EditText
             android:id="@+id/etWebBlockDomains"
@@ -35,18 +32,23 @@
             android:hint="@string/onboarding_webblock_hint" />
 
         <TextView
+            style="@style/PPSectionFooter"
+            android:layout_marginBottom="@dimen/pp_gap_small"
+            android:text="@string/onboarding_webblock_body" />
+
+        <TextView
             android:id="@+id/tvWebBlockStatus"
-            style="@style/OnboardingStatus"
-            android:layout_marginTop="@dimen/pp_gap_small" />
+            style="@style/OnboardingStatus" />
 
         <Button
             android:id="@+id/btnWebBlockSave"
+            style="@style/Widget.PP.Button.Text"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="@string/onboarding_webblock_save" />
 
         <TextView
-            style="@style/OnboardingBody"
+            style="@style/PPSectionFooter"
             android:layout_marginTop="@dimen/pp_gap"
             android:text="@string/onboarding_permissions_restricted_note" />
     </LinearLayout>

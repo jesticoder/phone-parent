@@ -2,69 +2,64 @@
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#1C1C1C"
+    android:background="@color/pp_background"
     android:fitsSystemWindows="true">
+
+<ScrollView
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
 
 <LinearLayout
     android:layout_width="match_parent"
-    android:layout_height="match_parent"
+    android:layout_height="wrap_content"
     android:orientation="vertical"
-    android:padding="24dp">
+    android:padding="@dimen/pp_screen_padding">
 
     <TextView
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="@string/emergency_code_title"
-        android:textColor="#EEEEEE"
-        android:textSize="22sp"
-        android:textStyle="bold"
-        android:layout_marginBottom="16dp" />
+        style="@style/PPLargeTitle"
+        android:text="@string/emergency_code_title" />
 
     <TextView
         android:id="@+id/tvEmergencyCodeReplaced"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
+        style="@style/OnboardingBody"
         android:text="@string/emergency_code_replaced"
-        android:textColor="#FF6666"
-        android:textSize="14sp"
+        android:textColor="@color/pp_error"
         android:visibility="gone"
-        android:layout_marginBottom="8dp" />
+        android:layout_marginBottom="@dimen/pp_gap" />
 
     <TextView
         android:id="@+id/tvEmergencyCode"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:textColor="#EEEEEE"
-        android:textSize="32sp"
+        style="@style/OnboardingCode"
+        android:textColor="@color/pp_text_primary"
+        android:textIsSelectable="false"
+        android:textSize="30sp"
         android:textStyle="bold"
         android:gravity="center"
-        android:fontFamily="monospace"
-        android:padding="24dp"
-        android:layout_marginBottom="16dp" />
+        android:paddingTop="28dp"
+        android:paddingBottom="28dp"
+        android:layout_marginBottom="@dimen/pp_gap" />
 
     <TextView
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="@string/emergency_code_instructions"
-        android:textColor="#AAAAAA"
-        android:textSize="14sp"
-        android:layout_marginBottom="24dp" />
+        style="@style/PPSectionFooter"
+        android:text="@string/emergency_code_instructions" />
 
-    <CheckBox
-        android:id="@+id/cbEmergencyCodeConfirm"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="@string/emergency_code_confirm"
-        android:textColor="#EEEEEE"
-        android:layout_marginBottom="24dp" />
+    <LinearLayout style="@style/PPCard">
+
+        <CheckBox
+            android:id="@+id/cbEmergencyCodeConfirm"
+            style="@style/OnboardingChoice"
+            android:text="@string/emergency_code_confirm" />
+    </LinearLayout>
 
     <Button
         android:id="@+id/btnEmergencyCodeContinue"
-        android:layout_width="wrap_content"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:text="@string/emergency_code_continue"
         android:enabled="false" />
 
 </LinearLayout>
+
+</ScrollView>
 
 </FrameLayout>

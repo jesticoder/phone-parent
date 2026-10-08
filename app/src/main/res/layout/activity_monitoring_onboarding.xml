@@ -9,78 +9,98 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:padding="24dp">
+        android:padding="@dimen/pp_screen_padding">
 
         <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="@string/monitoring_onboarding_title"
-            android:textColor="@color/pp_text_primary"
-            android:textSize="22sp"
-            android:textStyle="bold"
-            android:layout_marginBottom="16dp" />
+            style="@style/PPLargeTitle"
+            android:text="@string/monitoring_onboarding_title" />
 
         <TextView
             style="@style/OnboardingBody"
             android:text="@string/monitoring_onboarding_why" />
 
-        <TextView
-            style="@style/OnboardingHeading"
-            android:text="@string/monitoring_onboarding_watches_heading" />
+        <LinearLayout style="@style/PPCard.Plain" android:layout_marginBottom="@dimen/pp_gap">
 
-        <TextView
-            style="@style/OnboardingBody"
-            android:text="@string/monitoring_onboarding_watches" />
+            <TextView
+                style="@style/OnboardingHeading"
+                android:text="@string/monitoring_onboarding_watches_heading" />
 
-        <TextView
-            style="@style/OnboardingHeading"
-            android:text="@string/monitoring_onboarding_captured_heading" />
+            <TextView
+                style="@style/OnboardingBody"
+                android:layout_marginBottom="0dp"
+                android:text="@string/monitoring_onboarding_watches" />
+        </LinearLayout>
 
-        <TextView
-            style="@style/OnboardingBody"
-            android:text="@string/monitoring_onboarding_captured" />
+        <LinearLayout style="@style/PPCard.Plain" android:layout_marginBottom="@dimen/pp_gap">
 
-        <TextView
-            style="@style/OnboardingHeading"
-            android:text="@string/monitoring_onboarding_screenshots_heading" />
+            <TextView
+                style="@style/OnboardingHeading"
+                android:text="@string/monitoring_onboarding_captured_heading" />
 
-        <TextView
-            style="@style/OnboardingBody"
-            android:text="@string/monitoring_onboarding_screenshots" />
+            <TextView
+                style="@style/OnboardingBody"
+                android:layout_marginBottom="0dp"
+                android:text="@string/monitoring_onboarding_captured" />
+        </LinearLayout>
 
-        <TextView
-            style="@style/OnboardingHeading"
-            android:text="@string/monitoring_onboarding_not_captured_heading" />
+        <LinearLayout style="@style/PPCard.Plain" android:layout_marginBottom="@dimen/pp_gap">
 
-        <TextView
-            style="@style/OnboardingBody"
-            android:text="@string/monitoring_onboarding_not_captured" />
+            <TextView
+                style="@style/OnboardingHeading"
+                android:text="@string/monitoring_onboarding_screenshots_heading" />
 
-        <TextView
-            style="@style/OnboardingHeading"
-            android:text="@string/monitoring_onboarding_drift_heading" />
+            <TextView
+                style="@style/OnboardingBody"
+                android:layout_marginBottom="0dp"
+                android:text="@string/monitoring_onboarding_screenshots" />
+        </LinearLayout>
 
-        <TextView
-            style="@style/OnboardingBody"
-            android:text="@string/monitoring_onboarding_drift" />
+        <LinearLayout style="@style/PPCard.Plain" android:layout_marginBottom="@dimen/pp_gap">
 
-        <TextView
-            style="@style/OnboardingHeading"
-            android:text="@string/monitoring_onboarding_enable_heading" />
+            <TextView
+                style="@style/OnboardingHeading"
+                android:text="@string/monitoring_onboarding_not_captured_heading" />
 
-        <TextView
-            style="@style/OnboardingBody"
-            android:text="@string/monitoring_onboarding_enable" />
+            <TextView
+                style="@style/OnboardingBody"
+                android:layout_marginBottom="0dp"
+                android:text="@string/monitoring_onboarding_not_captured" />
+        </LinearLayout>
+
+        <LinearLayout style="@style/PPCard.Plain" android:layout_marginBottom="@dimen/pp_gap">
+
+            <TextView
+                style="@style/OnboardingHeading"
+                android:text="@string/monitoring_onboarding_drift_heading" />
+
+            <TextView
+                style="@style/OnboardingBody"
+                android:layout_marginBottom="0dp"
+                android:text="@string/monitoring_onboarding_drift" />
+        </LinearLayout>
+
+        <LinearLayout style="@style/PPCard.Plain" android:layout_marginBottom="@dimen/pp_gap">
+
+            <TextView
+                style="@style/OnboardingHeading"
+                android:text="@string/monitoring_onboarding_enable_heading" />
+
+            <TextView
+                style="@style/OnboardingBody"
+                android:layout_marginBottom="0dp"
+                android:text="@string/monitoring_onboarding_enable" />
+        </LinearLayout>
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="horizontal"
-            android:gravity="end"
-            android:layout_marginTop="8dp">
+            android:gravity="center_vertical|end"
+            android:layout_marginTop="@dimen/pp_gap">
 
             <Button
                 android:id="@+id/btnMonitoringNotNow"
+                style="@style/Widget.PP.Button.Text"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="@string/monitoring_onboarding_not_now" />

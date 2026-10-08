@@ -21,7 +21,7 @@
             android:id="@+id/tvOnboardingProgress"
             style="@style/OnboardingBody"
             android:textSize="@dimen/pp_text_small"
-            android:textColor="@color/pp_text_muted"
+            android:textColor="@color/pp_text_secondary"
             android:layout_marginBottom="4dp" />
 
         <TextView
@@ -46,11 +46,12 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="horizontal"
-            android:layout_marginTop="@dimen/pp_gap_small">
+            android:layout_marginTop="@dimen/pp_gap_small"
+            android:gravity="center_vertical">
 
             <Button
                 android:id="@+id/btnOnboardingBack"
-                style="@style/Widget.MaterialComponents.Button.TextButton"
+                style="@style/Widget.PP.Button.Text"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="@string/onboarding_back" />
@@ -63,6 +64,7 @@
             <Button
                 android:id="@+id/btnOnboardingNext"
                 android:layout_width="wrap_content"
+                android:minWidth="140dp"
                 android:layout_height="wrap_content"
                 android:text="@string/onboarding_continue" />
         </LinearLayout>

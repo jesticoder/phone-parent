@@ -8,17 +8,21 @@
         android:layout_height="wrap_content"
         android:orientation="vertical">
 
-        <TextView
-            android:id="@+id/tvFinishSummary"
-            style="@style/OnboardingStatus" />
+        <LinearLayout style="@style/PPCard.Plain">
+
+            <TextView
+                android:id="@+id/tvFinishSummary"
+                style="@style/OnboardingStatus"
+                android:layout_marginBottom="0dp" />
+        </LinearLayout>
 
         <TextView
-            style="@style/OnboardingBody"
+            style="@style/PPSectionFooter"
             android:text="@string/onboarding_finish_body" />
 
         <Button
             android:id="@+id/btnFinishSetup"
-            android:layout_width="wrap_content"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:text="@string/onboarding_finish" />
     </LinearLayout>
