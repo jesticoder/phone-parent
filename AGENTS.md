@@ -278,8 +278,8 @@ Shut down with `adb emu kill` when done.
   See the KDoc on `MonotonicClock.now()`.
 - **WebBlock**: `webblock/WebBlockVpnService` is DNS-level only (PLAN.md: "no TLS inspection"). It
   routes only DNS through the tun (a virtual resolver address, distinct from the tun's own address,
-  plus the upstream's and other public resolvers' — see below; not `0.0.0.0/0`), so ordinary traffic stays on the normal network path
-  untouched and needs no TCP/UDP passthrough relay. `webblock/DnsPacket` (pure, unit-tested) does
+  plus the upstream's and other public resolvers' — see below; not `0.0.0.0/0`), so ordinary
+  traffic stays on the normal network path untouched and needs no TCP/UDP passthrough relay. `webblock/DnsPacket` (pure, unit-tested) does
   all IPv4/UDP/DNS parsing and building; `webblock/BlockList` (pure, unit-tested) does the
   domain/subdomain matching; the blocklist is configured in `SettingsActivity`, stored by
   `webblock/WebBlockPrefs`, and re-read per query. `webblock/WebBlockController` (unit-tested) owns
