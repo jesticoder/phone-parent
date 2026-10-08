@@ -113,17 +113,6 @@
         <item name="android:paddingBottom">@dimen/pp_card_padding</item>
     </style>
 
-    <style name="PPRowText">
-        <item name="android:layout_width">match_parent</item>
-        <item name="android:layout_height">wrap_content</item>
-        <item name="android:minHeight">@dimen/pp_row_min_height</item>
-        <item name="android:gravity">center_vertical</item>
-        <item name="android:textColor">@color/pp_text_primary</item>
-        <item name="android:textSize">@dimen/pp_text_input</item>
-        <item name="android:paddingTop">12dp</item>
-        <item name="android:paddingBottom">12dp</item>
-    </style>
-
     <!-- Text styles (kept under their onboarding-era names; every screen uses them). -->
     <style name="OnboardingTitle">
         <item name="android:layout_width">match_parent</item>
