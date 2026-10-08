@@ -9,19 +9,17 @@
         android:orientation="vertical">
 
         <TextView
-            style="@style/OnboardingHeading"
+            style="@style/PPSectionHeader"
             android:text="@string/onboarding_review_apps_heading" />
-
-        <TextView
-            style="@style/OnboardingBody"
-            android:text="@string/onboarding_review_apps_body" />
 
         <LinearLayout
             android:id="@+id/llNeverBlocked"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:layout_marginBottom="@dimen/pp_gap" />
+            style="@style/PPCard"
+            android:layout_marginBottom="0dp" />
+
+        <TextView
+            style="@style/PPSectionFooter"
+            android:text="@string/onboarding_review_apps_body" />
 
         <LinearLayout
             android:id="@+id/llSuggestionsSection"
@@ -31,19 +29,17 @@
             android:visibility="gone">
 
             <TextView
-                style="@style/OnboardingHeading"
+                style="@style/PPSectionHeader"
                 android:text="@string/onboarding_review_suggestions_heading" />
-
-            <TextView
-                style="@style/OnboardingBody"
-                android:text="@string/onboarding_review_suggestions_body" />
 
             <LinearLayout
                 android:id="@+id/llSuggestions"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:layout_marginBottom="@dimen/pp_gap" />
+                style="@style/PPCard"
+                android:layout_marginBottom="0dp" />
+
+            <TextView
+                style="@style/PPSectionFooter"
+                android:text="@string/onboarding_review_suggestions_body" />
         </LinearLayout>
 
         <EditText
@@ -51,16 +47,15 @@
             style="@style/OnboardingInput"
             android:inputType="textMultiLine|textNoSuggestions"
             android:hint="@string/onboarding_review_extra_hint"
-            android:layout_marginBottom="@dimen/pp_screen_padding" />
+            android:layout_marginBottom="@dimen/pp_section_gap" />
 
         <TextView
-            style="@style/OnboardingHeading"
+            style="@style/PPSectionHeader"
             android:text="@string/onboarding_review_mode_heading" />
 
         <RadioGroup
             android:id="@+id/rgMode"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
+            style="@style/PPCard"
             android:layout_marginBottom="@dimen/pp_gap_small">
 
             <RadioButton
@@ -76,12 +71,13 @@
 
         <TextView
             android:id="@+id/tvModeSuggestion"
-            style="@style/OnboardingBody"
+            style="@style/PPSectionFooter"
+            android:layout_marginBottom="@dimen/pp_gap_small"
             android:visibility="gone" />
 
         <TextView
             android:id="@+id/tvModeNote"
-            style="@style/OnboardingBody"
+            style="@style/PPSectionFooter"
             android:visibility="gone" />
     </LinearLayout>
 </ScrollView>

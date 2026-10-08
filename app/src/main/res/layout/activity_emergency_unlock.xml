@@ -2,66 +2,62 @@
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#1C1C1C"
+    android:background="@color/pp_background"
     android:fitsSystemWindows="true">
 
 <LinearLayout
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
-    android:padding="24dp">
+    android:padding="@dimen/pp_screen_padding">
 
     <TextView
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="@string/emergency_unlock_title"
-        android:textColor="#EEEEEE"
-        android:textSize="22sp"
-        android:textStyle="bold"
-        android:layout_marginBottom="16dp" />
+        style="@style/PPLargeTitle"
+        android:text="@string/emergency_unlock_title" />
 
     <TextView
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
+        style="@style/OnboardingBody"
         android:text="@string/emergency_unlock_body"
-        android:textColor="#AAAAAA"
-        android:textSize="14sp"
-        android:layout_marginBottom="24dp" />
+        android:layout_marginBottom="@dimen/pp_section_gap" />
 
     <EditText
         android:id="@+id/etUnlockCode"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
+        style="@style/OnboardingInput"
         android:hint="@string/emergency_unlock_input_hint"
         android:inputType="number"
-        android:importantForAutofill="no"
-        android:textColor="#EEEEEE"
-        android:textColorHint="#777777"
-        android:layout_marginBottom="16dp" />
+        android:fontFamily="monospace"
+        android:layout_marginBottom="@dimen/pp_gap" />
 
     <TextView
         android:id="@+id/tvUnlockError"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:textColor="#FF6B6B"
+        style="@style/OnboardingBody"
+        android:textColor="@color/pp_error"
         android:visibility="gone"
-        android:layout_marginBottom="16dp" />
+        android:layout_marginBottom="@dimen/pp_gap" />
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:gravity="center_vertical"
         android:orientation="horizontal">
 
         <Button
             android:id="@+id/btnUnlockCancel"
+            style="@style/Widget.PP.Button.Text"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="@string/emergency_unlock_cancel" />
+
+        <View
+            android:layout_width="0dp"
+            android:layout_height="1dp"
+            android:layout_weight="1" />
 
         <Button
             android:id="@+id/btnUnlockSubmit"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:minWidth="140dp"
             android:text="@string/emergency_unlock_submit" />
 
     </LinearLayout>

@@ -14,6 +14,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
 import android.util.Log
+import android.view.ContextThemeWrapper
 import android.view.Display
 import android.view.Gravity
 import android.view.View
@@ -21,9 +22,11 @@ import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityManager
 import android.view.inputmethod.InputMethodManager
-import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.appcompat.R as AppCompatR
+import androidx.core.content.ContextCompat
+import com.google.android.material.button.MaterialButton
 import com.phoneparent.monitor.Drift
 import com.phoneparent.monitor.DriftMonitor
 import com.phoneparent.monitor.InteractionEvent
@@ -360,12 +363,15 @@ private class NudgeOverlay(private val service: AccessibilityService) {
 
     private fun add(key: String, view: View) {
         val params = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.MATCH_PARENT,
+            service.resources.displayMetrics.widthPixels - 2 * dp(OVERLAY_MARGIN_DP),
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
             PixelFormat.TRANSLUCENT
-        ).apply { gravity = Gravity.TOP }
+        ).apply {
+            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+            y = dp(OVERLAY_TOP_DP)
+        }
         try {
             windowManager.addView(view, params)
             shown[key] = view
@@ -374,14 +380,21 @@ private class NudgeOverlay(private val service: AccessibilityService) {
         }
     }
 
+    private fun dp(value: Int): Int = (value * service.resources.displayMetrics.density).toInt()
+
+    /** The app's theme, so the overlay's buttons get the same plain-text style as the app. */
+    private val themed = ContextThemeWrapper(service, R.style.Theme_PhoneParent)
+
     private fun card(text: String) = LinearLayout(service).apply {
         orientation = LinearLayout.VERTICAL
-        setBackgroundColor(0xF2262626.toInt())
-        setPadding(48, 96, 48, 32)
+        background = ContextCompat.getDrawable(service, R.drawable.bg_overlay)
+        setPadding(dp(20), dp(16), dp(12), dp(8))
         addView(TextView(service).apply {
             this.text = text
-            setTextColor(0xFFEEEEEE.toInt())
+            setTextColor(ContextCompat.getColor(service, R.color.pp_overlay_text))
             textSize = 15f
+            setLineSpacing(0f, 1.1f)
+            setPadding(0, 0, dp(8), dp(4))
         })
     }
 
@@ -389,7 +402,7 @@ private class NudgeOverlay(private val service: AccessibilityService) {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.END
         buttons.forEach { (label, onClick) ->
-            addView(Button(service).apply {
+            addView(MaterialButton(themed, null, AppCompatR.attr.borderlessButtonStyle).apply {
                 this.text = label
                 setOnClickListener { onClick() }
             })
@@ -398,6 +411,8 @@ private class NudgeOverlay(private val service: AccessibilityService) {
 
     private companion object {
         const val NOTICE_MS = 6_000L
+        const val OVERLAY_MARGIN_DP = 12
+        const val OVERLAY_TOP_DP = 40
     }
 }
 

@@ -1,22 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
-    android:layout_height="match_parent">
+    android:layout_height="match_parent"
+    android:background="@color/pp_background"
+    android:fitsSystemWindows="true">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:padding="24dp">
+        android:padding="@dimen/pp_screen_padding">
 
         <TextView
             android:id="@+id/tvTitle"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
+            style="@style/PPLargeTitle"
             android:text="@string/app_name"
-            android:textSize="22sp"
-            android:textStyle="bold"
-            android:layout_marginBottom="24dp" />
+            android:layout_marginBottom="@dimen/pp_section_gap" />
 
         <TextView
             android:id="@+id/tvOwnerStatus"
@@ -48,34 +47,38 @@
 
         <View
             android:layout_width="match_parent"
-            android:layout_height="1dp"
-            android:background="#33000000"
+            android:layout_height="@dimen/pp_hairline"
+            android:background="@color/pp_separator"
             android:layout_marginBottom="16dp" />
 
         <TextView
+            style="@style/PPSectionHeader"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="Policy engine"
-            android:textSize="18sp"
-            android:textStyle="bold"
             android:layout_marginBottom="12dp" />
 
         <EditText
+            style="@style/OnboardingInput"
             android:id="@+id/etGrantPackage"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:hint="Package to grant (e.g. com.google.android.deskclock)"
-            android:inputType="text" />
+            android:inputType="text"
+            android:layout_marginBottom="8dp" />
 
         <EditText
+            style="@style/OnboardingInput"
             android:id="@+id/etGrantMinutes"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:hint="Minutes"
             android:inputType="number"
-            android:text="1" />
+            android:text="1"
+            android:layout_marginBottom="8dp" />
 
         <EditText
+            style="@style/OnboardingInput"
             android:id="@+id/etGrantReason"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -98,14 +101,14 @@
             android:layout_marginBottom="16dp" />
 
         <TextView
+            style="@style/PPSectionHeader"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="Never-blocked list"
-            android:textSize="16sp"
-            android:textStyle="bold"
             android:layout_marginBottom="8dp" />
 
         <EditText
+            style="@style/OnboardingInput"
             android:id="@+id/etNeverBlockedPackage"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -141,11 +144,10 @@
             android:layout_marginBottom="24dp" />
 
         <TextView
+            style="@style/PPSectionHeader"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="Active grants"
-            android:textSize="16sp"
-            android:textStyle="bold"
             android:layout_marginBottom="8dp" />
 
         <TextView
@@ -162,11 +164,10 @@
             android:orientation="vertical" />
 
         <TextView
+            style="@style/PPSectionHeader"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="Claude API key (agent)"
-            android:textSize="16sp"
-            android:textStyle="bold"
             android:layout_marginTop="24dp"
             android:layout_marginBottom="8dp" />
 
@@ -177,12 +178,14 @@
             android:layout_marginBottom="8dp" />
 
         <EditText
+            style="@style/OnboardingInput"
             android:id="@+id/etApiKey"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:hint="sk-ant-..."
             android:importantForAutofill="no"
-            android:inputType="textPassword" />
+            android:inputType="textPassword"
+            android:layout_marginBottom="8dp" />
 
         <Button
             android:id="@+id/btnSaveApiKey"
@@ -191,11 +194,10 @@
             android:text="Save API key" />
 
         <TextView
+            style="@style/PPSectionHeader"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="Agent provider and models"
-            android:textSize="16sp"
-            android:textStyle="bold"
             android:layout_marginTop="24dp"
             android:layout_marginBottom="8dp" />
 
@@ -212,30 +214,32 @@
 
             <RadioButton
                 android:id="@+id/rbProviderAnthropic"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
+                style="@style/OnboardingChoice"
                 android:text="Anthropic (Claude API key)" />
 
             <RadioButton
                 android:id="@+id/rbProviderOpenRouter"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
+                style="@style/OnboardingChoice"
                 android:text="OpenRouter (OpenRouter API key)" />
         </RadioGroup>
 
         <EditText
+            style="@style/OnboardingInput"
             android:id="@+id/etNegotiationModel"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:importantForAutofill="no"
-            android:inputType="text" />
+            android:inputType="text"
+            android:layout_marginBottom="8dp" />
 
         <EditText
+            style="@style/OnboardingInput"
             android:id="@+id/etVisionModel"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:importantForAutofill="no"
-            android:inputType="text" />
+            android:inputType="text"
+            android:layout_marginBottom="8dp" />
 
         <Button
             android:id="@+id/btnSaveAgentSettings"
@@ -244,11 +248,10 @@
             android:text="Save provider and models" />
 
         <TextView
+            style="@style/PPSectionHeader"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="OpenRouter API key"
-            android:textSize="16sp"
-            android:textStyle="bold"
             android:layout_marginTop="24dp"
             android:layout_marginBottom="8dp" />
 
@@ -259,12 +262,14 @@
             android:layout_marginBottom="8dp" />
 
         <EditText
+            style="@style/OnboardingInput"
             android:id="@+id/etOpenRouterKey"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:hint="sk-or-..."
             android:importantForAutofill="no"
-            android:inputType="textPassword" />
+            android:inputType="textPassword"
+            android:layout_marginBottom="8dp" />
 
         <Button
             android:id="@+id/btnSaveOpenRouterKey"

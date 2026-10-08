@@ -341,6 +341,15 @@ Shut down with `adb emu kill` when done.
   lives in memory, so process death during grace drops it (the DRIFT row stays); a "lite"
   accessibility-only mode and continuous vision polling are deliberately out.
 
+## Visual style
+
+- iOS-like grouped look, restyled only through resources: colors in `values/colors.xml` (dark
+  overrides in `values-night/`), sizes in `dimens.xml`, styles in `themes.xml` (`PPCard`,
+  `PPSectionHeader`/`Footer`, `PPLargeTitle`, `Widget.PP.Button[.Text]`, `OnboardingInput`). The theme
+  makes every plain `<Button>` a filled pill; use `Widget.PP.Button.Text` for secondary actions. New
+  screens use these, never hard-coded colors/sizes. The monitor's nudge overlay (`NudgeOverlay`) is
+  always-dark on purpose: it floats over arbitrary apps. `docs/redesign/` holds before/after screenshots.
+
 ## Maintaining this file
 
 Keep this file for knowledge useful to almost every future agent session in this project.

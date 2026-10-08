@@ -13,13 +13,12 @@
             android:text="@string/onboarding_key_body" />
 
         <TextView
-            style="@style/OnboardingHeading"
+            style="@style/PPSectionHeader"
             android:text="@string/onboarding_key_provider" />
 
         <RadioGroup
             android:id="@+id/rgProvider"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
+            style="@style/PPCard"
             android:layout_marginBottom="@dimen/pp_gap">
 
             <RadioButton
@@ -41,12 +40,13 @@
 
         <TextView
             android:id="@+id/tvKeyStatus"
-            style="@style/OnboardingStatus"
-            android:layout_marginTop="@dimen/pp_gap_small" />
+            style="@style/PPSectionFooter"
+            android:layout_marginBottom="@dimen/pp_gap" />
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:gravity="center_vertical"
             android:orientation="horizontal">
 
             <Button
@@ -57,7 +57,7 @@
 
             <Button
                 android:id="@+id/btnSaveKeyAnyway"
-                style="@style/Widget.MaterialComponents.Button.TextButton"
+                style="@style/Widget.PP.Button.Text"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="@dimen/pp_gap"
@@ -66,8 +66,8 @@
         </LinearLayout>
 
         <TextView
-            style="@style/OnboardingBody"
-            android:layout_marginTop="@dimen/pp_gap"
+            style="@style/PPSectionFooter"
+            android:layout_marginTop="@dimen/pp_section_gap"
             android:text="@string/onboarding_key_skip_note" />
     </LinearLayout>
 </ScrollView>

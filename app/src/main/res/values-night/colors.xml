@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Dark-mode values of the tokens in values/colors.xml (iOS dark grouped palette). -->
+<resources>
+    <color name="pp_background">#000000</color>
+    <color name="pp_surface">#1C1C1E</color>
+    <color name="pp_surface_user">#0A84FF</color>
+    <color name="pp_on_surface_user">#FFFFFF</color>
+    <color name="pp_separator">#38383A</color>
+    <color name="pp_fill_disabled">#2C2C2E</color>
+
+    <color name="pp_text_primary">#FFFFFF</color>
+    <color name="pp_text_secondary">#AEAEB2</color>
+    <color name="pp_text_muted">#8E8E93</color>
+
+    <color name="pp_accent">#0A84FF</color>
+    <color name="pp_on_accent">#FFFFFF</color>
+
+    <color name="pp_error">#FF453A</color>
+    <color name="pp_success">#30D158</color>
+</resources>

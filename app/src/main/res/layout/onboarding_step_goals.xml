@@ -29,6 +29,7 @@
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:gravity="center_vertical"
             android:orientation="horizontal">
 
             <EditText
@@ -42,6 +43,7 @@
 
             <Button
                 android:id="@+id/btnChatSend"
+                android:layout_marginStart="@dimen/pp_gap_small"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="@string/onboarding_chat_send" />
@@ -61,7 +63,7 @@
 
             <Button
                 android:id="@+id/btnWriteMyself"
-                style="@style/Widget.MaterialComponents.Button.TextButton"
+                style="@style/Widget.PP.Button.Text"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="@string/onboarding_write_myself" />
@@ -87,8 +89,7 @@
             android:layout_height="0dp"
             android:layout_weight="1"
             android:gravity="top|start"
-            android:background="@color/pp_surface"
-            android:padding="@dimen/pp_gap"
+            android:padding="@dimen/pp_card_padding"
             android:inputType="textCapSentences|textMultiLine"
             android:scrollbars="vertical" />
 
@@ -96,6 +97,7 @@
             android:id="@+id/tvGoalsConfirmed"
             style="@style/OnboardingStatus"
             android:textColor="@color/pp_success"
+            android:fontFamily="sans-serif-medium"
             android:layout_marginTop="@dimen/pp_gap_small"
             android:layout_marginBottom="0dp"
             android:text="@string/onboarding_goals_confirmed"
@@ -108,7 +110,7 @@
 
             <Button
                 android:id="@+id/btnBackToChat"
-                style="@style/Widget.MaterialComponents.Button.TextButton"
+                style="@style/Widget.PP.Button.Text"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="@string/onboarding_back_to_chat" />
@@ -128,7 +130,7 @@
 
     <Button
         android:id="@+id/btnSkipGoals"
-        style="@style/Widget.MaterialComponents.Button.TextButton"
+        style="@style/Widget.PP.Button.Text"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:text="@string/onboarding_skip_goals" />

@@ -1,13 +1,136 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.PhoneParent" parent="Theme.MaterialComponents.DayNight.NoActionBar" />
+    <!-- iOS-style grouped look: one accent, light canvas with white cards, dark via values-night.
+         Colors/sizes come from colors.xml / dimens.xml; screens only pick styles. -->
+    <style name="Theme.PhoneParent" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/pp_accent</item>
+        <item name="colorPrimaryVariant">@color/pp_accent</item>
+        <item name="colorOnPrimary">@color/pp_on_accent</item>
+        <item name="colorSecondary">@color/pp_accent</item>
+        <item name="colorSecondaryVariant">@color/pp_accent</item>
+        <item name="colorOnSecondary">@color/pp_on_accent</item>
+        <item name="colorSurface">@color/pp_surface</item>
+        <item name="colorOnSurface">@color/pp_text_primary</item>
+        <item name="android:colorBackground">@color/pp_background</item>
+        <item name="colorOnBackground">@color/pp_text_primary</item>
+        <item name="colorError">@color/pp_error</item>
+        <item name="android:windowBackground">@color/pp_background</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">@bool/pp_light_bars</item>
+        <item name="android:windowLightNavigationBar">@bool/pp_light_bars</item>
+        <item name="android:textColorPrimary">@color/pp_text_primary</item>
+        <item name="android:textColorSecondary">@color/pp_text_secondary</item>
+        <item name="android:textColorHint">@color/pp_text_muted</item>
+        <item name="materialButtonStyle">@style/Widget.PP.Button</item>
+        <item name="borderlessButtonStyle">@style/Widget.PP.Button.Text</item>
+    </style>
 
-    <!-- Onboarding text styles; colors and sizes come from colors.xml / dimens.xml. -->
+    <!-- Buttons: a filled pill for the main action, plain accent text for everything else. -->
+    <style name="Widget.PP.Button" parent="Widget.MaterialComponents.Button">
+        <item name="android:minHeight">@dimen/pp_button_height</item>
+        <item name="android:insetTop">0dp</item>
+        <item name="android:insetBottom">0dp</item>
+        <item name="android:paddingStart">24dp</item>
+        <item name="android:paddingEnd">24dp</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textSize">@dimen/pp_text_input</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:letterSpacing">0</item>
+        <item name="android:stateListAnimator">@null</item>
+        <item name="android:textColor">@color/pp_button_text</item>
+        <item name="backgroundTint">@color/pp_button_background</item>
+        <item name="cornerRadius">25dp</item>
+        <item name="elevation">0dp</item>
+    </style>
+
+    <style name="Widget.PP.Button.Text" parent="Widget.MaterialComponents.Button.TextButton">
+        <item name="android:minHeight">44dp</item>
+        <item name="android:insetTop">0dp</item>
+        <item name="android:insetBottom">0dp</item>
+        <item name="android:paddingStart">12dp</item>
+        <item name="android:paddingEnd">12dp</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textSize">@dimen/pp_text_input</item>
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:letterSpacing">0</item>
+        <item name="android:textColor">@color/pp_text_button_text</item>
+        <item name="rippleColor">@color/pp_separator</item>
+    </style>
+
+    <!-- Large title at the top of a screen. -->
+    <style name="PPLargeTitle">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:textColor">@color/pp_text_primary</item>
+        <item name="android:textSize">@dimen/pp_text_large_title</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:layout_marginBottom">@dimen/pp_gap</item>
+    </style>
+
+    <!-- Small grey caption above a card (iOS grouped-list section header). -->
+    <style name="PPSectionHeader">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:textColor">@color/pp_text_secondary</item>
+        <item name="android:textSize">@dimen/pp_text_small</item>
+        <item name="android:textAllCaps">true</item>
+        <item name="android:paddingStart">@dimen/pp_card_padding</item>
+        <item name="android:paddingEnd">@dimen/pp_card_padding</item>
+        <item name="android:layout_marginBottom">@dimen/pp_gap_small</item>
+    </style>
+
+    <!-- Small grey explanation below a card (iOS grouped-list section footer). -->
+    <style name="PPSectionFooter">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:textColor">@color/pp_text_secondary</item>
+        <item name="android:textSize">@dimen/pp_text_small</item>
+        <item name="android:paddingStart">@dimen/pp_card_padding</item>
+        <item name="android:paddingEnd">@dimen/pp_card_padding</item>
+        <item name="android:layout_marginTop">@dimen/pp_gap_small</item>
+        <item name="android:layout_marginBottom">@dimen/pp_section_gap</item>
+    </style>
+
+    <!-- A white rounded group; rows inside are separated by hairlines. -->
+    <style name="PPCard">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:orientation">vertical</item>
+        <item name="android:background">@drawable/bg_card</item>
+        <item name="android:paddingStart">@dimen/pp_card_padding</item>
+        <item name="android:paddingEnd">@dimen/pp_card_padding</item>
+        <item name="android:divider">@drawable/divider_hairline</item>
+        <item name="android:showDividers">middle</item>
+        <item name="android:layout_marginBottom">@dimen/pp_section_gap</item>
+    </style>
+
+    <!-- Same card without row dividers, for free-flowing text or a single control. -->
+    <style name="PPCard.Plain">
+        <item name="android:showDividers">none</item>
+        <item name="android:paddingTop">@dimen/pp_card_padding</item>
+        <item name="android:paddingBottom">@dimen/pp_card_padding</item>
+    </style>
+
+    <style name="PPRowText">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">@dimen/pp_row_min_height</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:textColor">@color/pp_text_primary</item>
+        <item name="android:textSize">@dimen/pp_text_input</item>
+        <item name="android:paddingTop">12dp</item>
+        <item name="android:paddingBottom">12dp</item>
+    </style>
+
+    <!-- Text styles (kept under their onboarding-era names; every screen uses them). -->
     <style name="OnboardingTitle">
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">wrap_content</item>
         <item name="android:textColor">@color/pp_text_primary</item>
         <item name="android:textSize">@dimen/pp_text_title</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
         <item name="android:textStyle">bold</item>
         <item name="android:layout_marginBottom">@dimen/pp_gap</item>
     </style>
@@ -17,7 +140,7 @@
         <item name="android:layout_height">wrap_content</item>
         <item name="android:textColor">@color/pp_text_primary</item>
         <item name="android:textSize">@dimen/pp_text_heading</item>
-        <item name="android:textStyle">bold</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
         <item name="android:layout_marginBottom">4dp</item>
     </style>
 
@@ -26,6 +149,7 @@
         <item name="android:layout_height">wrap_content</item>
         <item name="android:textColor">@color/pp_text_secondary</item>
         <item name="android:textSize">@dimen/pp_text_body</item>
+        <item name="android:lineSpacingMultiplier">1.1</item>
         <item name="android:layout_marginBottom">16dp</item>
     </style>
 
@@ -38,23 +162,34 @@
         <item name="android:textColor">@color/pp_text_primary</item>
         <item name="android:fontFamily">monospace</item>
         <item name="android:textIsSelectable">true</item>
-        <item name="android:background">@color/pp_surface</item>
-        <item name="android:padding">@dimen/pp_gap</item>
+        <item name="android:background">@drawable/bg_card</item>
+        <item name="android:padding">@dimen/pp_card_padding</item>
     </style>
 
     <style name="OnboardingInput">
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">@dimen/pp_row_min_height</item>
+        <item name="android:background">@drawable/bg_card</item>
+        <item name="android:paddingStart">@dimen/pp_card_padding</item>
+        <item name="android:paddingEnd">@dimen/pp_card_padding</item>
+        <item name="android:paddingTop">@dimen/pp_gap</item>
+        <item name="android:paddingBottom">@dimen/pp_gap</item>
         <item name="android:textColor">@color/pp_text_primary</item>
         <item name="android:textColorHint">@color/pp_text_muted</item>
-        <item name="android:textSize">@dimen/pp_text_body</item>
+        <item name="android:textSize">@dimen/pp_text_input</item>
         <item name="android:importantForAutofill">no</item>
     </style>
 
     <style name="OnboardingChoice">
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">@dimen/pp_row_min_height</item>
+        <item name="android:paddingStart">8dp</item>
+        <item name="android:paddingTop">10dp</item>
+        <item name="android:paddingBottom">10dp</item>
         <item name="android:textColor">@color/pp_text_primary</item>
-        <item name="android:textSize">@dimen/pp_text_body</item>
+        <item name="android:textSize">@dimen/pp_text_input</item>
     </style>
+
 </resources>

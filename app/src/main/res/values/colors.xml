@@ -1,13 +1,28 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Central color tokens for the onboarding screens (and the shared Onboarding* styles), so a
-     restyle changes them here rather than in each layout. -->
+<!-- Central color tokens for every screen (iOS-style grouped look): light values here, dark
+     overrides in values-night/colors.xml. Layouts, styles and drawables reference these names only,
+     so a restyle changes them here rather than in each layout. -->
 <resources>
-    <color name="pp_background">#1C1C1C</color>
-    <color name="pp_surface">#2A2A2A</color>
-    <color name="pp_surface_user">#33415C</color>
-    <color name="pp_text_primary">#EEEEEE</color>
-    <color name="pp_text_secondary">#AAAAAA</color>
-    <color name="pp_text_muted">#777777</color>
-    <color name="pp_error">#EF9A9A</color>
-    <color name="pp_success">#A5D6A7</color>
+    <!-- Grouped-list canvas, and the white cards sitting on it. -->
+    <color name="pp_background">#F2F2F7</color>
+    <color name="pp_surface">#FFFFFF</color>
+    <color name="pp_surface_user">#007AFF</color>
+    <color name="pp_on_surface_user">#FFFFFF</color>
+    <color name="pp_separator">#C6C6C8</color>
+    <color name="pp_fill_disabled">#E5E5EA</color>
+
+    <color name="pp_text_primary">#000000</color>
+    <color name="pp_text_secondary">#6C6C70</color>
+    <color name="pp_text_muted">#8E8E93</color>
+
+    <!-- The one accent color. -->
+    <color name="pp_accent">#007AFF</color>
+    <color name="pp_on_accent">#FFFFFF</color>
+
+    <color name="pp_error">#D70015</color>
+    <color name="pp_success">#248A3D</color>
+
+    <!-- Always-dark floating card used by the monitor's nudge overlay (drawn over other apps). -->
+    <color name="pp_overlay_background">#FF2C2C2E</color>
+    <color name="pp_overlay_text">#FFFFFF</color>
 </resources>
