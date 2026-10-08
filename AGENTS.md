@@ -278,8 +278,8 @@ Shut down with `adb emu kill` when done.
   See the KDoc on `MonotonicClock.now()`.
 - **WebBlock**: `webblock/WebBlockVpnService` is DNS-level only (PLAN.md: "no TLS inspection"). It
   routes only DNS through the tun (a virtual resolver address, distinct from the tun's own address,
-  plus the upstream's; not `0.0.0.0/0`), so ordinary traffic stays on the normal network path
-  untouched and needs no TCP/UDP passthrough relay. `webblock/DnsPacket` (pure, unit-tested) does
+  plus the upstream's and other public resolvers' — see below; not `0.0.0.0/0`), so ordinary
+  traffic stays on the normal network path untouched and needs no TCP/UDP passthrough relay. `webblock/DnsPacket` (pure, unit-tested) does
   all IPv4/UDP/DNS parsing and building; `webblock/BlockList` (pure, unit-tested) does the
   domain/subdomain matching; the blocklist is configured in `SettingsActivity`, stored by
   `webblock/WebBlockPrefs`, and re-read per query. `webblock/WebBlockController` (unit-tested) owns
@@ -297,9 +297,13 @@ Shut down with `adb emu kill` when done.
   route: it would break all non-DNS connectivity. What lockdown would add is failing closed during
   those seconds of downtime — that would need a full passthrough relay, deliberately not built.
   Private DNS set to a hostname fails closed (all lookups fail), so it needs no restriction.
-  Not handled (reasoned, not measured): a browser's own DNS-over-HTTPS with a provider the user
-  picks (e.g. Chrome's "Use secure DNS") never reaches the system resolver, so no DNS-level filter
-  sees it.
+- **Browser secure DNS (DoH/DoT)** — measured: Firefox's DoH loaded a blocked site. WebBlock always
+  also blocks the well-known DoH/DoT resolvers (`webblock/EncryptedDnsResolvers`, unit-tested):
+  their hostnames get NXDOMAIN, and their IPv4 addresses are routed into the tun, which filters
+  port 53 and drops all else. Fallback modes then use system DNS; strict modes resolve nothing.
+  Chrome already disables its secure DNS on a Device Owner phone, so it needs no managed config.
+  Nothing new to lift: it all lives inside the VPN the emergency unlock stops. **Still open**: an
+  unlisted resolver (custom DoH hostname or IP) and any IPv6-literal resolver (the tun is IPv4-only).
 
 ## Monitoring (flexible mode: drift detection and re-block)
 
